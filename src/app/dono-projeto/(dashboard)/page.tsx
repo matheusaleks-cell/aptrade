@@ -1,33 +1,228 @@
+import { getSession } from "@/lib/auth";
 import { getMyOwnedProject } from "@/lib/actions-project-owner";
 import { CargoPipeline } from "@/components/CargoPipeline";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatBRL, calcNationalization } from "@/lib/calculations";
-import { FolderOpen, Ship, Target, Clock, Users, Package } from "lucide-react";
+import {
+  FolderOpen,
+  Ship,
+  Target,
+  Clock,
+  Users,
+  Package,
+  ShieldCheck,
+  ShieldAlert,
+  FileText,
+  CheckCircle2,
+  Circle,
+} from "lucide-react";
+import Link from "next/link";
+import { prisma } from "@/lib/prisma";
 
 export default async function ProjectOwnerDashboard() {
+  const session = await getSession();
   const res = await getMyOwnedProject();
   const project = "data" in res && res.data ? res.data : null;
+
+  // Busca perfil completo para mostrar checklist de onboarding
+  const userProfile = session
+    ? await prisma.user.findUnique({
+        where: { id: session.id },
+        select: {
+          name: true,
+          companyName: true,
+          cpfCnpj: true,
+          phone: true,
+          street: true,
+          approved: true,
+          _count: { select: { documents: true } },
+        },
+      })
+    : null;
+
+  const docCount = userProfile?._count?.documents ?? 0;
+
+  // Checklist de onboarding
+  const checklist = [
+    {
+      label: "Dados da empresa preenchidos",
+      done: !!(userProfile?.companyName && userProfile?.cpfCnpj),
+      href: "/dono-projeto/perfil",
+    },
+    {
+      label: "Endereço cadastrado",
+      done: !!userProfile?.street,
+      href: "/dono-projeto/perfil",
+    },
+    {
+      label: "Telefone informado",
+      done: !!userProfile?.phone,
+      href: "/dono-projeto/perfil",
+    },
+    {
+      label: "Documentos enviados",
+      done: docCount > 0,
+      href: "/dono-projeto/documentos",
+    },
+    {
+      label: "Cadastro aprovado pelo administrador",
+      done: !!userProfile?.approved,
+      href: null,
+    },
+    {
+      label: "Projeto vinculado à sua conta",
+      done: !!project,
+      href: null,
+    },
+  ];
+
+  const completedSteps = checklist.filter((c) => c.done).length;
+  const allDone = completedSteps === checklist.length;
 
   if (!project) {
     return (
       <div className="space-y-6 max-w-4xl mx-auto">
-        <h1 className="text-3xl font-black text-white tracking-tight">Meu Projeto</h1>
-        <p className="text-sm text-slate-400">
-          Nenhum projeto vinculado à sua conta ainda. Fale com o administrador da APTRADE.
-        </p>
+        <div>
+          <h1 className="text-3xl font-black text-white tracking-tight">
+            Olá, {userProfile?.companyName || session?.name || "Tomador"} 👋
+          </h1>
+          <p className="text-sm text-slate-400 mt-1">
+            Acompanhe seu progresso de cadastro abaixo
+          </p>
+        </div>
+
+        {/* Status geral */}
+        <div className="p-5 rounded-2xl border border-white/[0.06] bg-gradient-to-br from-[#0c1322]/80 to-[#060813]/90 flex items-center gap-4">
+          {userProfile?.approved ? (
+            <ShieldCheck size={32} className="text-emerald-400 shrink-0" />
+          ) : (
+            <ShieldAlert size={32} className="text-amber-400 shrink-0" />
+          )}
+          <div>
+            <p className="text-sm font-bold text-white">
+              {userProfile?.approved
+                ? "Cadastro aprovado! Aguardando vinculação do projeto."
+                : "Cadastro em análise pelo administrador"}
+            </p>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {userProfile?.approved
+                ? "O administrador da APTRADE irá vincular seu projeto em breve."
+                : "Complete os passos abaixo para agilizar a aprovação."}
+            </p>
+          </div>
+        </div>
+
+        {/* Checklist de onboarding */}
+        <div className="p-5 rounded-2xl border border-white/[0.06] bg-white/[0.02] space-y-3">
+          <div className="flex items-center justify-between mb-1">
+            <h2 className="text-sm font-semibold text-white">
+              Progresso do Cadastro
+            </h2>
+            <span className="text-xs font-bold text-[#F5C400]">
+              {completedSteps}/{checklist.length} concluídos
+            </span>
+          </div>
+
+          {/* Barra de progresso */}
+          <div className="w-full bg-white/[0.04] h-2 rounded-full overflow-hidden border border-white/[0.06] mb-3">
+            <div
+              className="bg-gradient-to-r from-[#F5C400] to-[#DF9A00] h-full rounded-full transition-all duration-700"
+              style={{ width: `${(completedSteps / checklist.length) * 100}%` }}
+            />
+          </div>
+
+          <div className="space-y-2">
+            {checklist.map((item, i) => (
+              <div
+                key={i}
+                className={`flex items-center gap-3 p-3 rounded-xl border transition-all ${
+                  item.done
+                    ? "border-emerald-500/20 bg-emerald-500/5"
+                    : "border-white/[0.04] bg-white/[0.01]"
+                }`}
+              >
+                {item.done ? (
+                  <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
+                ) : (
+                  <Circle size={16} className="text-slate-600 shrink-0" />
+                )}
+                <span
+                  className={`text-sm flex-1 ${
+                    item.done ? "text-slate-300 line-through decoration-emerald-500/50" : "text-slate-300"
+                  }`}
+                >
+                  {item.label}
+                </span>
+                {!item.done && item.href && (
+                  <Link
+                    href={item.href}
+                    className="text-[11px] font-bold text-[#F5C400] hover:text-white bg-[#F5C400]/10 hover:bg-[#F5C400]/20 px-2.5 py-1 rounded-lg transition-all border border-[#F5C400]/20"
+                  >
+                    Completar →
+                  </Link>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {allDone && (
+            <div className="mt-3 p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-center">
+              <p className="text-sm font-bold text-emerald-400">
+                🎉 Cadastro completo! Aguarde a vinculação do seu projeto pelo administrador.
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Links rápidos */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+          {[
+            { href: "/dono-projeto/perfil", label: "Meu Perfil", icon: FolderOpen, desc: "Editar dados da empresa" },
+            { href: "/dono-projeto/documentos", label: "Documentos", icon: FileText, desc: `${docCount} doc(s) enviado(s)` },
+            { href: "/dono-projeto/notificacoes", label: "Notificações", icon: Ship, desc: "Ver atualizações" },
+          ].map((link) => {
+            const Icon = link.icon;
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                className="p-4 rounded-2xl border border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.04] hover:border-white/[0.1] transition-all group"
+              >
+                <Icon size={20} className="text-slate-400 group-hover:text-[#F5C400] transition-colors mb-2" />
+                <p className="text-sm font-bold text-slate-200">{link.label}</p>
+                <p className="text-xs text-slate-500 mt-0.5">{link.desc}</p>
+              </Link>
+            );
+          })}
+        </div>
       </div>
     );
   }
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
-      <div>
-        <h1 className="text-3xl font-black text-white tracking-tight">{project.name}</h1>
-        <p className="text-sm text-slate-400 mt-1">{project.productCategory}</p>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-black text-white tracking-tight">{project.name}</h1>
+          <p className="text-sm text-slate-400 mt-1">{project.productCategory}</p>
+        </div>
+        {userProfile?.approved ? (
+          <span className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full border shrink-0 text-emerald-400 bg-emerald-500/10 border-emerald-500/20">
+            <ShieldCheck size={12} /> Aprovado
+          </span>
+        ) : (
+          <span className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full border shrink-0 text-amber-400 bg-amber-500/10 border-amber-500/20">
+            <ShieldAlert size={12} /> Em Análise
+          </span>
+        )}
       </div>
 
       {project.operations.length === 0 ? (
-        <p className="text-sm text-slate-400">Nenhuma operação vinculada ainda.</p>
+        <div className="p-5 rounded-2xl border border-white/[0.06] bg-white/[0.02]">
+          <p className="text-sm text-slate-400 text-center py-4">
+            Nenhuma operação vinculada ainda. O administrador irá criar as operações do seu projeto.
+          </p>
+        </div>
       ) : (
         project.operations.map((op) => {
           const progress = op.totalAmount > 0 ? (op.fundedAmount / op.totalAmount) * 100 : 0;
@@ -74,6 +269,7 @@ export default async function ProjectOwnerDashboard() {
 
           return (
             <div key={op.id} className="space-y-6">
+              {/* Pipeline de lotes */}
               <div className="p-5 rounded-2xl border border-white/[0.06] bg-white/[0.02] space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -111,6 +307,7 @@ export default async function ProjectOwnerDashboard() {
                       style={{ width: `${Math.min(progress, 100)}%` }}
                     />
                   </div>
+                  <p className="text-right text-xs font-bold text-[#F5C400]">{progress.toFixed(1)}%</p>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-3 border-t border-white/[0.04]">
                   <div>
@@ -191,9 +388,9 @@ export default async function ProjectOwnerDashboard() {
                                   {cycle.sales.map((sale) => (
                                     <tr key={sale.id} className="border-b border-white/[0.01]">
                                       <td className="py-1.5 text-slate-300 font-semibold">{sale.buyerName}</td>
-                                      <td className="text-right py-1.5 text-slate-350">{sale.quantity}</td>
+                                      <td className="text-right py-1.5 text-slate-400">{sale.quantity}</td>
                                       <td className="text-right py-1.5 font-bold text-white">{formatBRL(sale.totalValue)}</td>
-                                      <td className="text-right py-1.5 text-slate-450">
+                                      <td className="text-right py-1.5 text-slate-500">
                                         {new Date(sale.saleDate).toLocaleDateString("pt-BR")}
                                       </td>
                                     </tr>
@@ -213,7 +410,7 @@ export default async function ProjectOwnerDashboard() {
               <div className="p-5 rounded-2xl border border-white/[0.06] bg-white/[0.02] space-y-4">
                 <div className="flex items-center gap-2">
                   <Package size={14} className="text-slate-400" />
-                  <h2 className="text-sm font-semibold text-white">Processo de Importação - Previsto vs. Realizado</h2>
+                  <h2 className="text-sm font-semibold text-white">Processo de Importação — Previsto vs. Realizado</h2>
                 </div>
                 {!estimatedCalc && !actualCalc ? (
                   <p className="text-sm text-slate-500 py-2">Custos de importação não registrados.</p>
@@ -236,8 +433,8 @@ export default async function ProjectOwnerDashboard() {
                         ].map((row) => (
                           <tr key={row.label} className="border-b border-white/[0.015]">
                             <td className="py-2 px-2 text-slate-300 font-semibold">{row.label}</td>
-                            <td className="py-2 px-2 text-right text-slate-355">{row.est != null ? formatBRL(row.est) : "-"}</td>
-                            <td className="py-2 px-2 text-right text-white font-bold">{row.act != null ? formatBRL(row.act) : "-"}</td>
+                            <td className="py-2 px-2 text-right text-slate-400">{row.est != null ? formatBRL(row.est) : "—"}</td>
+                            <td className="py-2 px-2 text-right text-white font-bold">{row.act != null ? formatBRL(row.act) : "—"}</td>
                           </tr>
                         ))}
                       </tbody>

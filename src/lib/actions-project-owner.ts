@@ -83,6 +83,15 @@ export async function createProjectOwnerAccount(projectId: string, formData: For
   const cpfCnpj = (formData.get("cpfCnpj") as string) || null;
   const phone = (formData.get("phone") as string) || null;
   const address = (formData.get("address") as string) || null;
+  const tradeName = (formData.get("tradeName") as string) || null;
+  const stateRegistration = (formData.get("stateRegistration") as string) || null;
+  const cep = (formData.get("cep") as string) || null;
+  const street = (formData.get("street") as string) || null;
+  const addressNumber = (formData.get("addressNumber") as string) || null;
+  const complement = (formData.get("complement") as string) || null;
+  const neighborhood = (formData.get("neighborhood") as string) || null;
+  const city = (formData.get("city") as string) || null;
+  const state = (formData.get("state") as string) || null;
 
   if (!companyName || !name || !email || !password) {
     return { error: "Empresa, nome do responsavel, email e senha sao obrigatorios." };
@@ -98,9 +107,19 @@ export async function createProjectOwnerAccount(projectId: string, formData: For
         email,
         password: hashedPassword,
         role: "PROJECT_OWNER",
-        cpfCnpj,
+        personType: "PJ",
+        cpfCnpj: cpfCnpj || null,
         phone,
         address,
+        tradeName,
+        stateRegistration,
+        cep,
+        street,
+        addressNumber,
+        complement,
+        neighborhood,
+        city,
+        state,
         approved: false,
       },
     });
@@ -119,6 +138,7 @@ export async function createProjectOwnerAccount(projectId: string, formData: For
     return { error: "Erro ao criar conta do tomador." };
   }
 }
+
 
 export async function uploadOwnerDocument(data: {
   userId: string;
