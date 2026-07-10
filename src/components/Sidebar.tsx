@@ -43,9 +43,9 @@ const investorLinks = [
   { href: "/investidor/perfil", label: "Perfil", icon: User },
 ];
 
-// ─── PROJECT OWNER ──────────────────────────────────────────────────────────
 const ownerLinks = [
   { href: "/dono-projeto", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/dono-projeto/projetos", label: "Meus Projetos", icon: FolderOpen },
   { href: "/dono-projeto/extrato", label: "Extrato", icon: FileText },
   { href: "/dono-projeto/documentos", label: "Documentos", icon: ShieldCheck },
   { href: "/dono-projeto/notificacoes", label: "Notificações", icon: Bell },

@@ -197,12 +197,17 @@ export async function approveProjectOwnerAccess(userId: string, projectId: strin
 
 // ==================== PROJECT OWNER - SELF SERVICE ====================
 
-export async function getMyOwnedProject() {
+export async function getMyOwnedProject(projectId?: string) {
   const session = await getSession();
   if (!session || session.role !== "PROJECT_OWNER") return { error: "Nao autorizado." };
 
+  const where: any = { ownerId: session.id };
+  if (projectId) {
+    where.id = projectId;
+  }
+
   const project = await prisma.fundingProject.findFirst({
-    where: { ownerId: session.id },
+    where,
     include: {
       operations: {
         include: {
@@ -220,6 +225,53 @@ export async function getMyOwnedProject() {
 
   return { success: true, data: project };
 }
+
+export async function getMyOwnedProjects() {
+  const session = await getSession();
+  if (!session || session.role !== "PROJECT_OWNER") return { error: "Nao autorizado." };
+
+  const projects = await prisma.fundingProject.findMany({
+    where: { ownerId: session.id },
+    include: {
+      operations: {
+        include: {
+          importLots: { orderBy: { createdAt: "asc" } },
+          _count: { select: { investments: true } },
+        },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  return { success: true, data: projects };
+}
+
+export async function getMyOperationDetailTomador(operationId: string) {
+  const session = await getSession();
+  if (!session || session.role !== "PROJECT_OWNER") return { error: "Nao autorizado." };
+
+  const operation = await prisma.fundingOperation.findFirst({
+    where: {
+      id: operationId,
+      project: { ownerId: session.id },
+    },
+    include: {
+      project: true,
+      importLots: { orderBy: { createdAt: "asc" } },
+      importCosts: true,
+      cycles: {
+        orderBy: { cycleNumber: "asc" },
+        include: { sales: { orderBy: { saleDate: "desc" } } },
+      },
+      _count: { select: { investments: true } },
+    },
+  });
+
+  if (!operation) return { error: "Operação não encontrada ou acesso não autorizado." };
+
+  return { success: true, data: operation };
+}
+
 
 export async function getMyCompanyDocuments() {
   const session = await getSession();

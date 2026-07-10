@@ -7,7 +7,8 @@ import { StatCard } from "@/components/StatCard";
 import { CapitalGrowthChart } from "@/components/CapitalGrowthChart";
 import { DashboardFilter } from "@/components/DashboardFilter";
 import { PortfolioDonutChart } from "@/components/PortfolioDonutChart";
-import { Wallet, TrendingUp, Banknote, ShoppingCart, Percent, Ship, Calendar as CalendarIcon, FileText, Coins, ShoppingBag, CheckCircle2, Briefcase, User } from "lucide-react";
+import { Wallet, TrendingUp, Banknote, ShoppingCart, Percent, Ship, Calendar as CalendarIcon, FileText, Coins, ShoppingBag, CheckCircle2, Briefcase, User, Calendar, Package } from "lucide-react";
+import { prisma } from "@/lib/prisma";
 
 const stepIcons = [
   FileText,
@@ -33,6 +34,14 @@ export default async function InvestorDashboard({
 
   const data = await getInvestorDashboardData(session.email, projectId, period, startDate, endDate);
   if (!data) redirect("/login");
+
+  const userInvestedOps = data.investments.map((inv) => inv.operation.id);
+  const recentLots = await prisma.importLot.findMany({
+    where: { operationId: { in: userInvestedOps } },
+    include: { operation: { include: { project: true } } },
+    orderBy: { updatedAt: "desc" },
+    take: 5,
+  });
 
   // Extrair a lista exclusiva de projetos em que o usuário investiu para o filtro
   const projects = Array.from(
@@ -279,6 +288,68 @@ export default async function InvestorDashboard({
                             );
                           })}
                         </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Linha do Tempo Logística de Cargas */}
+          <div className="bg-white dark:glass-card-fintech rounded-[28px] border border-gray-200 dark:border-white/[0.03] p-6 hover-lift-premium shadow-2xl transition-all duration-300 hover:border-[#F5C400]/20 animate-fade-in-up delay-250">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-white/5 pb-4 mb-4">
+              <div className="flex items-center gap-2">
+                <Package size={16} className="text-gray-500 dark:text-slate-400" />
+                <h3 className="text-sm font-semibold text-gray-700 dark:text-slate-200">Últimas Atualizações de Cargas</h3>
+              </div>
+              <span className="text-[10px] text-slate-500 uppercase tracking-widest font-bold">Histórico de Lotes</span>
+            </div>
+
+            {recentLots.length === 0 ? (
+              <p className="text-sm text-gray-400 dark:text-slate-500 py-4 text-center">Nenhuma movimentação logística recente encontrada.</p>
+            ) : (
+              <div className="relative pl-6 space-y-4">
+                <div className="absolute top-2 bottom-2 left-[9px] w-0.5 bg-gray-150 dark:bg-white/5" />
+
+                {recentLots.map((lot) => {
+                  const statusLabels: Record<string, string> = {
+                    PEDIDO_FEITO: "Pedido Realizado",
+                    EM_TRANSITO: "Em Trânsito Internacional",
+                    NACIONALIZANDO: "Desembaraço Aduaneiro",
+                    DISPONIVEL: "Disponível para Venda",
+                    LIQUIDADO: "Liquidado",
+                  };
+                  const statusLabel = statusLabels[lot.status] || lot.status;
+                  const isDelivered = lot.status === "LIQUIDADO" || lot.status === "DISPONIVEL";
+
+                  return (
+                    <div key={lot.id} className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-50 dark:border-white/[0.01] pb-3 last:border-0 last:pb-0">
+                      <div className={`absolute -left-[21px] w-4 h-4 rounded-full border border-gray-200 dark:border-white/10 flex items-center justify-center ${
+                        isDelivered ? "bg-emerald-500/20 border-emerald-500/30 text-emerald-400" : "bg-[#F5C400]/20 border-[#F5C400]/30 text-[#F5C400]"
+                      }`}>
+                        <div className="w-1.5 h-1.5 rounded-full bg-current" />
+                      </div>
+
+                      <div className="flex-1 min-w-0">
+                        <span className="text-[10px] text-gray-400 dark:text-slate-550 block font-semibold">
+                          Lote: <strong className="text-gray-700 dark:text-slate-300 font-mono">{lot.batchCode}</strong> · {lot.operation.project.name}
+                        </span>
+                        <p className="text-xs font-bold text-gray-800 dark:text-slate-200 mt-1">
+                          Status: <span className={isDelivered ? "text-emerald-400" : "text-[#F5C400]"}>{statusLabel}</span>
+                        </p>
+                      </div>
+
+                      <div className="text-left sm:text-right shrink-0">
+                        <span className="text-[10px] text-gray-400 dark:text-slate-550 flex items-center gap-1">
+                          <Calendar size={10} /> Atualizado: {new Date(lot.updatedAt).toLocaleDateString("pt-BR")}
+                        </span>
+                        <Link
+                          href={`/investidor/portfolio/${lot.operationId}`}
+                          className="text-[10px] font-bold text-[#F5C400] hover:underline block mt-1"
+                        >
+                          Ver Operação →
+                        </Link>
                       </div>
                     </div>
                   );

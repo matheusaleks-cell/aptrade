@@ -13,9 +13,8 @@ const investorItems = [
 
 const ownerItems = [
   { href: "/dono-projeto", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/dono-projeto/projetos", label: "Projetos", icon: Briefcase },
   { href: "/dono-projeto/extrato", label: "Extrato", icon: FileText },
-  { href: "/dono-projeto/documentos", label: "Docs", icon: ShieldCheck },
-  { href: "/dono-projeto/notificacoes", label: "Alertas", icon: Bell },
   { href: "/dono-projeto/perfil", label: "Perfil", icon: User },
 ];
 

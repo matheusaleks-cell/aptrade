@@ -1,8 +1,7 @@
 import { getSession } from "@/lib/auth";
-import { getMyOwnedProject } from "@/lib/actions-project-owner";
-import { CargoPipeline } from "@/components/CargoPipeline";
-import { StatusBadge } from "@/components/StatusBadge";
-import { formatBRL, calcNationalization } from "@/lib/calculations";
+import { redirect } from "next/navigation";
+import { getMyOwnedProjects } from "@/lib/actions-project-owner";
+import { formatBRL } from "@/lib/calculations";
 import {
   FolderOpen,
   Ship,
@@ -15,30 +14,33 @@ import {
   FileText,
   CheckCircle2,
   Circle,
+  TrendingUp,
+  MapPin,
+  Calendar,
 } from "lucide-react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 
 export default async function ProjectOwnerDashboard() {
   const session = await getSession();
-  const res = await getMyOwnedProject();
-  const project = "data" in res && res.data ? res.data : null;
+  if (!session) redirect("/login");
+
+  const res = await getMyOwnedProjects();
+  const projects = "data" in res && res.data ? res.data : [];
 
   // Busca perfil completo para mostrar checklist de onboarding
-  const userProfile = session
-    ? await prisma.user.findUnique({
-        where: { id: session.id },
-        select: {
-          name: true,
-          companyName: true,
-          cpfCnpj: true,
-          phone: true,
-          street: true,
-          approved: true,
-          _count: { select: { documents: true } },
-        },
-      })
-    : null;
+  const userProfile = await prisma.user.findUnique({
+    where: { id: session.id },
+    select: {
+      name: true,
+      companyName: true,
+      cpfCnpj: true,
+      phone: true,
+      street: true,
+      approved: true,
+      _count: { select: { documents: true } },
+    },
+  });
 
   const docCount = userProfile?._count?.documents ?? 0;
 
@@ -71,7 +73,7 @@ export default async function ProjectOwnerDashboard() {
     },
     {
       label: "Projeto vinculado à sua conta",
-      done: !!project,
+      done: projects.length > 0,
       href: null,
     },
   ];
@@ -79,9 +81,10 @@ export default async function ProjectOwnerDashboard() {
   const completedSteps = checklist.filter((c) => c.done).length;
   const allDone = completedSteps === checklist.length;
 
-  if (!project) {
+  // Se não houver projetos, foca no onboarding completo
+  if (projects.length === 0) {
     return (
-      <div className="space-y-6 max-w-4xl mx-auto">
+      <div className="space-y-6 max-w-4xl mx-auto pb-12 animate-fade-in-up">
         <div>
           <h1 className="text-3xl font-black text-white tracking-tight">
             Olá, {userProfile?.companyName || session?.name || "Tomador"} 👋
@@ -101,7 +104,7 @@ export default async function ProjectOwnerDashboard() {
           <div>
             <p className="text-sm font-bold text-white">
               {userProfile?.approved
-                ? "Cadastro aprovado! Aguardando vinculação do projeto."
+                ? "Cadastro aprovado! Aguardando vinculação de projetos."
                 : "Cadastro em análise pelo administrador"}
             </p>
             <p className="text-xs text-slate-400 mt-0.5">
@@ -112,18 +115,15 @@ export default async function ProjectOwnerDashboard() {
           </div>
         </div>
 
-        {/* Checklist de onboarding */}
+        {/* Checklist */}
         <div className="p-5 rounded-2xl border border-white/[0.06] bg-white/[0.02] space-y-3">
           <div className="flex items-center justify-between mb-1">
-            <h2 className="text-sm font-semibold text-white">
-              Progresso do Cadastro
-            </h2>
+            <h2 className="text-sm font-semibold text-white">Progresso do Cadastro</h2>
             <span className="text-xs font-bold text-[#F5C400]">
               {completedSteps}/{checklist.length} concluídos
             </span>
           </div>
 
-          {/* Barra de progresso */}
           <div className="w-full bg-white/[0.04] h-2 rounded-full overflow-hidden border border-white/[0.06] mb-3">
             <div
               className="bg-gradient-to-r from-[#F5C400] to-[#DF9A00] h-full rounded-full transition-all duration-700"
@@ -148,7 +148,7 @@ export default async function ProjectOwnerDashboard() {
                 )}
                 <span
                   className={`text-sm flex-1 ${
-                    item.done ? "text-slate-300 line-through decoration-emerald-500/50" : "text-slate-300"
+                    item.done ? "text-slate-350 line-through decoration-emerald-500/50" : "text-slate-300"
                   }`}
                 >
                   {item.label}
@@ -164,288 +164,176 @@ export default async function ProjectOwnerDashboard() {
               </div>
             ))}
           </div>
-
-          {allDone && (
-            <div className="mt-3 p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-center">
-              <p className="text-sm font-bold text-emerald-400">
-                🎉 Cadastro completo! Aguarde a vinculação do seu projeto pelo administrador.
-              </p>
-            </div>
-          )}
-        </div>
-
-        {/* Links rápidos */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-          {[
-            { href: "/dono-projeto/perfil", label: "Meu Perfil", icon: FolderOpen, desc: "Editar dados da empresa" },
-            { href: "/dono-projeto/documentos", label: "Documentos", icon: FileText, desc: `${docCount} doc(s) enviado(s)` },
-            { href: "/dono-projeto/notificacoes", label: "Notificações", icon: Ship, desc: "Ver atualizações" },
-          ].map((link) => {
-            const Icon = link.icon;
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                className="p-4 rounded-2xl border border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.04] hover:border-white/[0.1] transition-all group"
-              >
-                <Icon size={20} className="text-slate-400 group-hover:text-[#F5C400] transition-colors mb-2" />
-                <p className="text-sm font-bold text-slate-200">{link.label}</p>
-                <p className="text-xs text-slate-500 mt-0.5">{link.desc}</p>
-              </Link>
-            );
-          })}
         </div>
       </div>
     );
   }
 
+  // ── CÁLCULO E ESTATÍSTICAS CONSOLIDADAS ──
+  const operationIds = projects.flatMap((p) => p.operations.map((op) => op.id));
+  
+  // Buscar ciclos faturados reais
+  const dbCycles = await prisma.operationCycle.findMany({
+    where: { operationId: { in: operationIds } },
+    include: { operation: { include: { project: true } } },
+    orderBy: { updatedAt: "desc" },
+  });
+
+  const totalGrossRevenue = dbCycles
+    .filter((c) => c.status === "COMPLETED")
+    .reduce((sum, c) => sum + c.grossRevenue, 0);
+
+  const totalCompanyShare = dbCycles
+    .filter((c) => c.status === "COMPLETED")
+    .reduce((sum, c) => sum + c.companyShare, 0);
+
+  const activeOperationsCount = projects.reduce(
+    (sum, p) => sum + p.operations.filter((op) => op.status === "ACTIVE" || op.status === "OPEN" || op.status === "IN_PROGRESS").length,
+    0
+  );
+
+  // Linha do tempo física recente: buscar os últimos 5 lotes de importação atualizados
+  const recentLots = await prisma.importLot.findMany({
+    where: { operationId: { in: operationIds } },
+    include: { operation: { include: { project: true } } },
+    orderBy: { updatedAt: "desc" },
+    take: 5,
+  });
+
+  const lotStatusLabels: Record<string, string> = {
+    PEDIDO_FEITO: "Pedido Realizado",
+    EM_TRANSITO: "Em Trânsito Internacional",
+    NACIONALIZANDO: "Desembaraço Aduaneiro",
+    DISPONIVEL: "Disponível para Venda",
+    LIQUIDADO: "Liquidado",
+  };
+
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
-      <div className="flex items-start justify-between gap-4">
+    <div className="space-y-6 max-w-4xl mx-auto pb-12 animate-fade-in-up">
+      {/* Cabeçalho */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-black text-white tracking-tight">{project.name}</h1>
-          <p className="text-sm text-slate-400 mt-1">{project.productCategory}</p>
+          <h1 className="text-3xl font-black text-white tracking-tight">
+            Olá, {userProfile?.companyName || session?.name || "Tomador"} 👋
+          </h1>
+          <p className="text-sm text-slate-400 mt-1">
+            Seu resumo operacional consolidado na APTRADE
+          </p>
         </div>
-        {userProfile?.approved ? (
-          <span className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full border shrink-0 text-emerald-400 bg-emerald-500/10 border-emerald-500/20">
-            <ShieldCheck size={12} /> Aprovado
+        <div className="flex items-center gap-2">
+          <span className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full border text-emerald-400 bg-emerald-500/10 border-emerald-500/20 shrink-0">
+            <ShieldCheck size={12} /> Homologado
           </span>
+        </div>
+      </div>
+
+      {/* Grid de Estatísticas Fintech */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="p-5 rounded-[28px] border border-white/[0.06] bg-[#0b0e17] relative overflow-hidden shadow-xl">
+          <div className="absolute -top-10 -right-10 w-24 h-24 rounded-full bg-[#F5C400]/5 blur-2xl pointer-events-none" />
+          <div className="flex items-center gap-2 text-slate-400 text-xs font-bold uppercase tracking-wider mb-2">
+            <TrendingUp size={14} className="text-[#F5C400]" /> Faturamento Total
+          </div>
+          <p className="text-xl font-black text-white">{formatBRL(totalGrossRevenue)}</p>
+          <p className="text-[10px] text-slate-500 mt-1">Acumulado dos ciclos concluídos</p>
+        </div>
+
+        <div className="p-5 rounded-[28px] border border-white/[0.06] bg-[#0b0e17] relative overflow-hidden shadow-xl">
+          <div className="absolute -top-10 -right-10 w-24 h-24 rounded-full bg-[#F5C400]/5 blur-2xl pointer-events-none" />
+          <div className="flex items-center gap-2 text-slate-400 text-xs font-bold uppercase tracking-wider mb-2">
+            <ShieldCheck size={14} className="text-emerald-400" /> Sua Fatia Recebida
+          </div>
+          <p className="text-xl font-black text-white">{formatBRL(totalCompanyShare)}</p>
+          <p className="text-[10px] text-slate-500 mt-1">Líquido gerado para sua empresa</p>
+        </div>
+
+        <div className="p-5 rounded-[28px] border border-white/[0.06] bg-[#0b0e17] relative overflow-hidden shadow-xl">
+          <div className="absolute -top-10 -right-10 w-24 h-24 rounded-full bg-[#F5C400]/5 blur-2xl pointer-events-none" />
+          <div className="flex items-center gap-2 text-slate-400 text-xs font-bold uppercase tracking-wider mb-2">
+            <Ship size={14} className="text-blue-400" /> Operações Ativas
+          </div>
+          <p className="text-xl font-black text-white">{activeOperationsCount}</p>
+          <p className="text-[10px] text-slate-500 mt-1">Importações em andamento físico/venda</p>
+        </div>
+      </div>
+
+      {/* Histórico Físico & Logístico de Containers / Lotes */}
+      <div className="p-6 rounded-[28px] border border-white/[0.06] bg-white/[0.02] shadow-2xl space-y-4">
+        <div className="flex items-center justify-between border-b border-white/5 pb-3">
+          <div className="flex items-center gap-2">
+            <Package size={16} className="text-slate-450" />
+            <h2 className="text-sm font-semibold text-white">Linha do Tempo Logística (Track & Trace)</h2>
+          </div>
+          <span className="text-[10px] text-slate-550 uppercase tracking-widest font-bold">Lotes Recentes</span>
+        </div>
+
+        {recentLots.length === 0 ? (
+          <p className="text-sm text-slate-500 py-4 text-center">Nenhum lote físico cadastrado nas operações vinculadas.</p>
         ) : (
-          <span className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full border shrink-0 text-amber-400 bg-amber-500/10 border-amber-500/20">
-            <ShieldAlert size={12} /> Em Análise
-          </span>
+          <div className="relative pl-6 space-y-5">
+            <div className="absolute top-2 bottom-2 left-[9px] w-0.5 bg-white/5" />
+            
+            {recentLots.map((lot) => {
+              const statusLabel = lotStatusLabels[lot.status] || lot.status;
+              const isDelivered = lot.status === "LIQUIDADO" || lot.status === "DISPONIVEL";
+              
+              return (
+                <div key={lot.id} className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/[0.01] pb-3 last:border-0 last:pb-0">
+                  <div className={`absolute -left-[21px] w-4 h-4 rounded-full border border-white/10 flex items-center justify-center ${
+                    isDelivered ? "bg-emerald-500/20 border-emerald-500/30 text-emerald-400" : "bg-[#F5C400]/20 border-[#F5C400]/30 text-[#F5C400]"
+                  }`}>
+                    <div className="w-1.5 h-1.5 rounded-full bg-current" />
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <span className="text-[10px] text-slate-500 font-semibold tracking-wider block">
+                      Lote: <strong className="text-slate-300 font-mono">{lot.batchCode}</strong> · {lot.operation.project.name}
+                    </span>
+                    <p className="text-sm font-semibold text-slate-200 mt-1">
+                      Status: <span className={isDelivered ? "text-emerald-400" : "text-[#F5C400]"}>{statusLabel}</span>
+                    </p>
+                  </div>
+
+                  <div className="text-left sm:text-right shrink-0">
+                    <span className="text-[10px] text-slate-500 flex items-center gap-1">
+                      <Calendar size={10} /> Atualizado em: {new Date(lot.updatedAt).toLocaleDateString("pt-BR")}
+                    </span>
+                    <Link
+                      href={`/dono-projeto/projetos/${lot.operationId}`}
+                      className="text-[10px] font-bold text-[#F5C400] hover:underline block mt-1"
+                    >
+                      Acessar Operação →
+                    </Link>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
 
-      {project.operations.length === 0 ? (
-        <div className="p-5 rounded-2xl border border-white/[0.06] bg-white/[0.02]">
-          <p className="text-sm text-slate-400 text-center py-4">
-            Nenhuma operação vinculada ainda. O administrador irá criar as operações do seu projeto.
-          </p>
-        </div>
-      ) : (
-        project.operations.map((op) => {
-          const progress = op.totalAmount > 0 ? (op.fundedAmount / op.totalAmount) * 100 : 0;
-          const estimated = op.importCosts.find((c) => !c.isActual);
-          const actual = op.importCosts.find((c) => c.isActual);
-
-          const estimatedCalc = estimated
-            ? calcNationalization({
-                fobValue: estimated.fobValue,
-                freight: estimated.freight,
-                insurance: estimated.insurance,
-                quantity: estimated.quantity,
-                exchangeRate: estimated.exchangeRate,
-                iiRate: estimated.iiRate,
-                pisRate: estimated.pisRate,
-                cofinsRate: estimated.cofinsRate,
-                icmsRate: estimated.icmsRate,
-                icmsFactor: estimated.icmsFactor,
-                siscomexFixed: estimated.siscomexFixed,
-                customsOpCost: estimated.customsOpCost,
-                salesTaxRate: estimated.salesTaxRate,
-                opExRate: estimated.opExRate,
-              })
-            : null;
-
-          const actualCalc = actual
-            ? calcNationalization({
-                fobValue: actual.fobValue,
-                freight: actual.freight,
-                insurance: actual.insurance,
-                quantity: actual.quantity,
-                exchangeRate: actual.exchangeRate,
-                iiRate: actual.iiRate,
-                pisRate: actual.pisRate,
-                cofinsRate: actual.cofinsRate,
-                icmsRate: actual.icmsRate,
-                icmsFactor: actual.icmsFactor,
-                siscomexFixed: actual.siscomexFixed,
-                customsOpCost: actual.customsOpCost,
-                salesTaxRate: actual.salesTaxRate,
-                opExRate: actual.opExRate,
-              })
-            : null;
-
+      {/* Links Rápidos */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        {[
+          { href: "/dono-projeto/projetos", label: "Projetos", icon: FolderOpen, desc: `${projects.length} projeto(s)` },
+          { href: "/dono-projeto/extrato", label: "Extrato", icon: FileText, desc: "Lançamentos financeiros" },
+          { href: "/dono-projeto/documentos", label: "Documentos", icon: ShieldCheck, desc: `${docCount} doc(s) enviado(s)` },
+          { href: "/dono-projeto/perfil", label: "Perfil", icon: Users, desc: "Dados corporativos" },
+        ].map((link) => {
+          const Icon = link.icon;
           return (
-            <div key={op.id} className="space-y-6">
-              {/* Pipeline de lotes */}
-              <div className="p-5 rounded-2xl border border-white/[0.06] bg-white/[0.02] space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Ship size={16} className="text-slate-400" />
-                    <span className="text-sm font-semibold text-slate-200">{op.operationCode}</span>
-                  </div>
-                  <StatusBadge status={op.status} />
-                </div>
-
-                <div>
-                  <p className="text-xs font-semibold text-slate-400 mb-3 flex items-center gap-2">
-                    <FolderOpen size={12} />
-                    Passo a Passo da Carga
-                  </p>
-                  <CargoPipeline lots={op.importLots} />
-                </div>
-              </div>
-
-              {/* Progresso da Captação */}
-              <div className="p-5 rounded-2xl border border-white/[0.06] bg-white/[0.02] space-y-4">
-                <div className="flex items-center gap-2">
-                  <Target size={14} className="text-slate-400" />
-                  <h2 className="text-sm font-semibold text-white">Progresso da Captação</h2>
-                </div>
-                <div className="space-y-2">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-slate-400">Captado</span>
-                    <span className="font-bold text-white">
-                      {formatBRL(op.fundedAmount)} de {formatBRL(op.totalAmount)}
-                    </span>
-                  </div>
-                  <div className="w-full bg-white/[0.04] h-2.5 rounded-full overflow-hidden border border-white/[0.06]">
-                    <div
-                      className="bg-gradient-to-r from-[#F5C400] to-[#DF9A00] h-full rounded-full"
-                      style={{ width: `${Math.min(progress, 100)}%` }}
-                    />
-                  </div>
-                  <p className="text-right text-xs font-bold text-[#F5C400]">{progress.toFixed(1)}%</p>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-3 border-t border-white/[0.04]">
-                  <div>
-                    <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">Investidores</p>
-                    <p className="text-sm font-bold text-white mt-1 flex items-center gap-1">
-                      <Users size={12} className="text-slate-400" /> {op._count.investments}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">Prazo Estimado</p>
-                    <p className="text-sm font-bold text-white mt-1 flex items-center gap-1">
-                      <Clock size={12} className="text-slate-400" /> {op.expectedMonths} meses
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">Aporte Mínimo</p>
-                    <p className="text-sm font-bold text-white mt-1">{formatBRL(op.minInvestment)}</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Timeline de Ciclos */}
-              <div className="p-5 rounded-2xl border border-white/[0.06] bg-white/[0.02] space-y-4">
-                <div className="flex items-center gap-2">
-                  <Clock size={14} className="text-slate-400" />
-                  <h2 className="text-sm font-semibold text-white">Timeline de Ciclos</h2>
-                </div>
-                {op.cycles.length === 0 ? (
-                  <p className="text-sm text-slate-500 py-2">Nenhum ciclo registrado ainda.</p>
-                ) : (
-                  <div className="space-y-4">
-                    {op.cycles.map((cycle) => (
-                      <div key={cycle.id} className="border border-white/[0.04] bg-white/[0.01] rounded-xl p-4">
-                        <div className="flex items-center justify-between mb-3 border-b border-white/[0.03] pb-2">
-                          <h3 className="text-sm font-bold text-white">Ciclo {cycle.cycleNumber}</h3>
-                          <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                              cycle.status === "COMPLETED"
-                                ? "bg-emerald-500/10 text-emerald-400"
-                                : "bg-amber-500/10 text-amber-400"
-                            }`}
-                          >
-                            {cycle.status === "COMPLETED" ? "Finalizado" : "Ativo"}
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
-                          <div>
-                            <p className="text-slate-500 font-semibold uppercase tracking-wider text-[10px]">Qtd. Vendida</p>
-                            <p className="font-bold text-white mt-1 text-sm">{cycle.quantity} un.</p>
-                          </div>
-                          <div>
-                            <p className="text-slate-500 font-semibold uppercase tracking-wider text-[10px]">Faturamento Bruto</p>
-                            <p className="font-bold text-white mt-1 text-sm">{formatBRL(cycle.grossRevenue)}</p>
-                          </div>
-                          <div>
-                            <p className="text-slate-500 font-semibold uppercase tracking-wider text-[10px]">Sua Fatia</p>
-                            <p className="font-extrabold text-[#F5C400] mt-1 text-sm">{formatBRL(cycle.companyShare)}</p>
-                          </div>
-                          <div>
-                            <p className="text-slate-500 font-semibold uppercase tracking-wider text-[10px]">Fatia do Investidor</p>
-                            <p className="font-bold text-white mt-1 text-sm">{formatBRL(cycle.investorShare)}</p>
-                          </div>
-                        </div>
-                        {cycle.sales.length > 0 && (
-                          <div className="mt-4 pt-3 border-t border-white/[0.03]">
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Vendas do Ciclo</p>
-                            <div className="overflow-x-auto">
-                              <table className="w-full text-xs">
-                                <thead>
-                                  <tr className="border-b border-white/[0.03] text-slate-500">
-                                    <th className="text-left py-1.5 font-medium">Comprador</th>
-                                    <th className="text-right py-1.5 font-medium">Qtd</th>
-                                    <th className="text-right py-1.5 font-medium">Total</th>
-                                    <th className="text-right py-1.5 font-medium">Data</th>
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  {cycle.sales.map((sale) => (
-                                    <tr key={sale.id} className="border-b border-white/[0.01]">
-                                      <td className="py-1.5 text-slate-300 font-semibold">{sale.buyerName}</td>
-                                      <td className="text-right py-1.5 text-slate-400">{sale.quantity}</td>
-                                      <td className="text-right py-1.5 font-bold text-white">{formatBRL(sale.totalValue)}</td>
-                                      <td className="text-right py-1.5 text-slate-500">
-                                        {new Date(sale.saleDate).toLocaleDateString("pt-BR")}
-                                      </td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Processo de Importação - Previsto vs Realizado */}
-              <div className="p-5 rounded-2xl border border-white/[0.06] bg-white/[0.02] space-y-4">
-                <div className="flex items-center gap-2">
-                  <Package size={14} className="text-slate-400" />
-                  <h2 className="text-sm font-semibold text-white">Processo de Importação — Previsto vs. Realizado</h2>
-                </div>
-                {!estimatedCalc && !actualCalc ? (
-                  <p className="text-sm text-slate-500 py-2">Custos de importação não registrados.</p>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-xs">
-                      <thead>
-                        <tr className="border-b border-white/[0.04] text-slate-500">
-                          <th className="text-left py-2 px-2 font-medium">Item</th>
-                          <th className="text-right py-2 px-2 font-medium">Previsto</th>
-                          <th className="text-right py-2 px-2 font-medium">Realizado</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {[
-                          { label: "Valor Aduaneiro", est: estimatedCalc?.valorAduaneiro, act: actualCalc?.valorAduaneiro },
-                          { label: "Imposto de Importação", est: estimatedCalc?.impostoImportacao, act: actualCalc?.impostoImportacao },
-                          { label: "Custo Total", est: estimatedCalc?.custoTotal, act: actualCalc?.custoTotal },
-                          { label: "Custo Unitário", est: estimatedCalc?.custoUnitario, act: actualCalc?.custoUnitario },
-                        ].map((row) => (
-                          <tr key={row.label} className="border-b border-white/[0.015]">
-                            <td className="py-2 px-2 text-slate-300 font-semibold">{row.label}</td>
-                            <td className="py-2 px-2 text-right text-slate-400">{row.est != null ? formatBRL(row.est) : "—"}</td>
-                            <td className="py-2 px-2 text-right text-white font-bold">{row.act != null ? formatBRL(row.act) : "—"}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            </div>
+            <Link
+              key={link.href}
+              href={link.href}
+              className="p-4 rounded-[28px] border border-white/[0.06] bg-[#0b0e17] hover:bg-white/[0.03] hover:border-white/[0.1] transition-all group"
+            >
+              <Icon size={20} className="text-slate-400 group-hover:text-[#F5C400] transition-colors mb-2" />
+              <p className="text-sm font-bold text-slate-250">{link.label}</p>
+              <p className="text-xs text-slate-500 mt-0.5 truncate">{link.desc}</p>
+            </Link>
           );
-        })
-      )}
+        })}
+      </div>
     </div>
   );
 }
