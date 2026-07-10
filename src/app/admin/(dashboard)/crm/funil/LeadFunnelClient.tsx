@@ -187,7 +187,34 @@ export function LeadFunnelClient({
           onSubmit={handleCreate}
           className="bg-white rounded-xl border border-gray-200 p-6 space-y-4"
         >
-          <h3 className="text-sm font-semibold text-gray-700">Cadastrar Lead</h3>
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-gray-700">Cadastrar Lead</h3>
+            <button
+              type="button"
+              onClick={() => {
+                const rand = Math.random().toString(36).slice(2, 7).toUpperCase();
+                const form = document.querySelector("form") as HTMLFormElement | null;
+                if (form) {
+                  const setVal = (name: string, val: string) => {
+                    const el = form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
+                    if (el) el.value = val;
+                  };
+                  setVal("name", "Lead de Teste " + rand);
+                  setVal("email", `teste.lead.${rand.toLowerCase()}@aptrade.com.br`);
+                  setVal("phone", "(11) 91234-5678");
+                  setVal("status", "NOVO");
+                  setVal("priority", "ALTA");
+                  setVal("value", "150000");
+                  setVal("source", "Google Ads");
+                  setVal("interests", "Importação Eletrônicos");
+                  setVal("notes", "Simulação de teste preenchida.");
+                }
+              }}
+              className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-medium transition-colors"
+            >
+              Preencher Teste
+            </button>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className={labelClass}>Nome *</label>

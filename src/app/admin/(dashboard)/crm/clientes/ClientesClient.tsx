@@ -102,7 +102,34 @@ export function ClientesClient({
 
       {showForm && (
         <div className="bg-white rounded-xl border border-gray-200 p-6">
-          <h3 className="text-sm font-semibold text-gray-700 mb-4">Novo Cliente</h3>
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-sm font-semibold text-gray-700">Novo Cliente</h3>
+            <button
+              type="button"
+              onClick={() => {
+                const rand = Math.random().toString(36).slice(2, 7).toUpperCase();
+                const form = document.querySelector("form") as HTMLFormElement | null;
+                if (form) {
+                  const setVal = (name: string, val: string) => {
+                    const el = form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
+                    if (el) el.value = val;
+                  };
+                  setVal("name", "Comprador de Teste " + rand);
+                  setVal("cpfCnpj", "32.091.234/0001-90");
+                  setVal("type", "B2B");
+                  setVal("email", `teste.comprador.${rand.toLowerCase()}@aptrade.com.br`);
+                  setVal("phone", "(11) 98888-7777");
+                  setVal("state", "SP");
+                  setVal("city", "São Paulo");
+                  setVal("address", "Av. Nações Unidas, 12901");
+                  setVal("category", "Componentes Industriais");
+                }
+              }}
+              className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-medium transition-colors"
+            >
+              Preencher Teste
+            </button>
+          </div>
           <form onSubmit={handleCreate} className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <input name="name" required placeholder="Nome *" className="px-3 py-2 border border-gray-300 rounded-lg text-sm" />
             <input name="cpfCnpj" placeholder="CPF/CNPJ" className="px-3 py-2 border border-gray-300 rounded-lg text-sm" />

@@ -85,21 +85,67 @@ export default function NovoInvestidorPage() {
     "w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent";
   const labelClass = "block text-xs font-medium text-gray-500 mb-1";
 
+  function handleAutofill() {
+    const rand = Math.random().toString(36).slice(2, 7);
+    setPersonType("PJ");
+    setCpfCnpj("02.404.914/0001-44");
+    setCompanyName("APTRADE IMPORTACAO E EXPORTACAO LTDA");
+    setTradeName("APTRADE");
+    setStateRegistration("123456789");
+    setCep("01311-200");
+    setStreet("Avenida Paulista");
+    setAddressNumber("1000");
+    setComplement("Sala 1502");
+    setNeighborhood("Bela Vista");
+    setCity("São Paulo");
+    setState("SP");
+
+    setTimeout(() => {
+      const setVal = (id: string, val: string) => {
+        const el = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | null;
+        if (el) el.value = val;
+      };
+      setVal("name", "Investidor de Teste " + rand.toUpperCase());
+      setVal("email", `teste.investidor.${rand}@aptrade.com.br`);
+      setVal("password", "teste123");
+      setVal("phone", "(11) 98765-4321");
+      setVal("rg", "12.345.678-9");
+      setVal("profession", "Empresário");
+      setVal("bankName", "Banco Itaú");
+      setVal("bankAgency", "0123");
+      setVal("bankAccount", "98765-4");
+      setVal("pixKey", `teste.investidor.${rand}@aptrade.com.br`);
+      setVal("bankReferences", "Referência Itaú agência 0123");
+      setVal("commercialRefs", "Fornecedor XYZ ltda");
+    }, 50);
+
+    toast.success("Dados de teste preenchidos!");
+  }
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Link
-          href="/admin/investidores"
-          className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
-        >
-          <ArrowLeft size={20} className="text-gray-500" />
-        </Link>
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Novo Investidor</h1>
-          <p className="text-sm text-gray-500 mt-1">
-            Cadastre um novo investidor na plataforma
-          </p>
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <Link
+            href="/admin/investidores"
+            className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+          >
+            <ArrowLeft size={20} className="text-gray-500" />
+          </Link>
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900">Novo Investidor</h1>
+            <p className="text-sm text-gray-500 mt-1">
+              Cadastre um novo investidor na plataforma
+            </p>
+          </div>
         </div>
+        <button
+          type="button"
+          onClick={handleAutofill}
+          className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm font-medium transition-colors"
+        >
+          Preencher Teste
+        </button>
       </div>
 
       {message && (

@@ -166,9 +166,35 @@ export function SuppliersClient({
           onSubmit={handleCreate}
           className="bg-white rounded-xl border border-gray-200 p-6 space-y-4"
         >
-          <h3 className="text-sm font-semibold text-gray-700">
-            Cadastrar Fornecedor
-          </h3>
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-gray-700 font-bold">
+              Cadastrar Fornecedor
+            </h3>
+            <button
+              type="button"
+              onClick={() => {
+                const rand = Math.random().toString(36).slice(2, 7).toUpperCase();
+                const form = document.querySelector("form") as HTMLFormElement | null;
+                if (form) {
+                  const setVal = (name: string, val: string) => {
+                    const el = form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
+                    if (el) el.value = val;
+                  };
+                  setVal("name", "Vezir International Group " + rand);
+                  setVal("country", "Turquia");
+                  setVal("contactName", "Ahmet Vezir");
+                  setVal("contactEmail", `ahmet.${rand.toLowerCase()}@vezir.com.tr`);
+                  setVal("contactPhone", "+90 212 555 4321");
+                  setVal("rating", "5");
+                  setVal("bankDetails", "Ziraat Bank, SWIFT: TCZITR2A, IBAN: TR980001000000001234567890");
+                  setVal("notes", "Fornecedor parceiro de longa data em Istambul.");
+                }
+              }}
+              className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-medium transition-colors"
+            >
+              Preencher Teste
+            </button>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className={labelClass}>Nome *</label>

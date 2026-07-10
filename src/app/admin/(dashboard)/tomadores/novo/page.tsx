@@ -85,21 +85,63 @@ export default function NovoTomadorPage() {
     "w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent";
   const labelClass = "block text-xs font-medium text-gray-500 mb-1";
 
+  function handleAutofill() {
+    const rand = Math.random().toString(36).slice(2, 7);
+    setPersonType("PJ");
+    setCpfCnpj("02.404.914/0001-44");
+    setCompanyName("EMPRESA TOMADORA DE TESTE LTDA");
+    setTradeName("TOMADORA TESTE");
+    setStateRegistration("987654321");
+    setCep("01311-200");
+    setStreet("Avenida Paulista");
+    setAddressNumber("2000");
+    setComplement("Sala 201");
+    setNeighborhood("Bela Vista");
+    setCity("São Paulo");
+    setState("SP");
+
+    setTimeout(() => {
+      const setVal = (id: string, val: string) => {
+        const el = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | null;
+        if (el) el.value = val;
+      };
+      setVal("name", "Responsável Tomador " + rand.toUpperCase());
+      setVal("email", `teste.tomador.${rand}@aptrade.com.br`);
+      setVal("password", "teste123");
+      setVal("phone", "(11) 99999-8888");
+      setVal("bankName", "Banco Bradesco");
+      setVal("bankAgency", "4321");
+      setVal("bankAccount", "12345-6");
+      setVal("pixKey", `teste.tomador.${rand}@aptrade.com.br`);
+    }, 50);
+
+    toast.success("Dados de teste do tomador preenchidos!");
+  }
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Link
-          href="/admin/tomadores"
-          className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
-        >
-          <ArrowLeft size={20} className="text-gray-500" />
-        </Link>
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Novo Tomador</h1>
-          <p className="text-sm text-gray-500 mt-1">
-            Cadastre um novo tomador (dono do projeto) na plataforma
-          </p>
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <Link
+            href="/admin/tomadores"
+            className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+          >
+            <ArrowLeft size={20} className="text-gray-500" />
+          </Link>
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900">Novo Tomador</h1>
+            <p className="text-sm text-gray-500 mt-1">
+              Cadastre um novo tomador (dono do projeto) na plataforma
+            </p>
+          </div>
         </div>
+        <button
+          type="button"
+          onClick={handleAutofill}
+          className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm font-medium transition-colors"
+        >
+          Preencher Teste
+        </button>
       </div>
 
       {message && (

@@ -40,9 +40,30 @@ export function ProjectForm() {
     );
   }
 
+  function handleAutofill() {
+    const rand = Math.random().toString(36).slice(2, 7).toUpperCase();
+    const form = document.querySelector("form") as HTMLFormElement | null;
+    if (form) {
+      (form.elements.namedItem("name") as HTMLInputElement).value = `Importação Lote ${rand}`;
+      (form.elements.namedItem("productCategory") as HTMLInputElement).value = "8471.30.12"; // mock NCM
+      (form.elements.namedItem("description") as HTMLTextAreaElement).value = "Importação aérea de componentes de hardware para distribuição nacional.";
+      (form.elements.namedItem("maxCycles") as HTMLInputElement).value = "3";
+      (form.elements.namedItem("payoutRule") as HTMLSelectElement).value = "AT_SETTLEMENT";
+    }
+  }
+
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-6">
-      <h3 className="text-sm font-semibold text-gray-700 mb-4">Novo Projeto</h3>
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="text-sm font-semibold text-gray-700">Novo Projeto</h3>
+        <button
+          type="button"
+          onClick={handleAutofill}
+          className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-medium transition-colors"
+        >
+          Preencher Teste
+        </button>
+      </div>
 
       {message && (
         <div
