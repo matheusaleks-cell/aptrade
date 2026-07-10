@@ -30,6 +30,9 @@ const statusColors: Record<string, string> = {
   PAGO: "bg-emerald-50 text-emerald-600",
   PENDENTE: "bg-amber-50 text-amber-600",
   CANCELADO: "bg-red-50 text-red-600",
+  ENVIADA: "bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400",
+  ACEITA: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400",
+  RECUSADA: "bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400",
 };
 
 const statusLabels: Record<string, string> = {
@@ -64,6 +67,9 @@ const statusLabels: Record<string, string> = {
   PAGO: "Pago",
   PENDENTE: "Pendente",
   CANCELADO: "Cancelado",
+  ENVIADA: "Enviada ao Cliente",
+  ACEITA: "Aceita",
+  RECUSADA: "Recusada",
 };
 
 export function StatusBadge({ status }: { status: string }) {

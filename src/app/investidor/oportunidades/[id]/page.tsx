@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getOpportunityDetail } from "@/lib/actions";
 import { formatBRL } from "@/lib/calculations";
 import Link from "next/link";
-import { ArrowLeft, TrendingUp, Users, Clock, Target, Percent, Info } from "lucide-react";
+import { ArrowLeft, TrendingUp, Users, Clock, Target, Percent, Info, ShieldAlert, Building2 } from "lucide-react";
 import { InvestForm } from "./InvestForm";
 
 export default async function OpportunityDetailPage({
@@ -49,6 +49,31 @@ export default async function OpportunityDetailPage({
                 <h2 className="text-sm font-semibold text-white">Sobre o Projeto</h2>
               </div>
               <p className="text-sm text-slate-300 leading-relaxed">{op.projectDescription}</p>
+            </div>
+          )}
+
+          {op.projectOwner && (
+            <div className="bg-white dark:glass-card-fintech rounded-[28px] border border-gray-200 dark:border-white/[0.03] p-6 shadow-2xl animate-fade-in-up delay-100">
+              <div className="flex items-center gap-2 mb-3">
+                <Building2 size={14} className="text-slate-400" />
+                <h2 className="text-sm font-semibold text-white">Quem Está Captando</h2>
+              </div>
+              <p className="text-sm font-bold text-slate-200">
+                {op.projectOwner.companyName || op.projectOwner.name}
+              </p>
+              {op.projectOwner.companyName && (
+                <p className="text-xs text-slate-400 mt-0.5">Responsável: {op.projectOwner.name}</p>
+              )}
+            </div>
+          )}
+
+          {op.riskNotes && (
+            <div className="bg-white dark:glass-card-fintech rounded-[28px] border border-amber-500/20 dark:border-amber-500/20 p-6 shadow-2xl animate-fade-in-up delay-100">
+              <div className="flex items-center gap-2 mb-3">
+                <ShieldAlert size={14} className="text-amber-400" />
+                <h2 className="text-sm font-semibold text-white">Riscos Declarados</h2>
+              </div>
+              <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-line">{op.riskNotes}</p>
             </div>
           )}
 

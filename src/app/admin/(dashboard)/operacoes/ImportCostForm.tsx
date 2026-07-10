@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useForm, Controller, UseFormRegisterReturn } from "react-hook-form";
+import { useForm, Controller, UseFormRegisterReturn, Control } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { saveImportCosts } from "@/lib/actions";
@@ -9,6 +9,8 @@ import { formatBRL } from "@/lib/calculations";
 import { Plus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
+import { CurrencyInput } from "@/components/inputs/CurrencyInput";
+import { PercentInput } from "@/components/inputs/PercentInput";
 
 interface ImportCostFormProps {
   operationId: string;
@@ -141,20 +143,20 @@ export function ImportCostForm({ operationId, systemConfig }: ImportCostFormProp
       )}
 
       <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <InputField label="FOB (USD/un)" step="0.01" registration={register("fobValue", { valueAsNumber: true })} error={errors.fobValue?.message?.toString()} />
-        <InputField label="Frete (USD/un)" step="0.01" registration={register("freight", { valueAsNumber: true })} error={errors.freight?.message?.toString()} />
-        <InputField label="Seguro (USD/un)" step="0.01" registration={register("insurance", { valueAsNumber: true })} error={errors.insurance?.message?.toString()} />
+        <MaskedField label="FOB (USD/un)" name="fobValue" control={control} kind="currency-usd" error={errors.fobValue?.message?.toString()} />
+        <MaskedField label="Frete (USD/un)" name="freight" control={control} kind="currency-usd" error={errors.freight?.message?.toString()} />
+        <MaskedField label="Seguro (USD/un)" name="insurance" control={control} kind="currency-usd" error={errors.insurance?.message?.toString()} />
         <InputField label="Quantidade" type="number" registration={register("quantity", { valueAsNumber: true })} error={errors.quantity?.message?.toString()} />
         <InputField label="Câmbio (BRL)" step="0.01" registration={register("exchangeRate", { valueAsNumber: true })} error={errors.exchangeRate?.message?.toString()} />
-        <InputField label="II (%)" step="0.001" registration={register("iiRate", { valueAsNumber: true })} error={errors.iiRate?.message?.toString()} />
-        <InputField label="PIS (%)" step="0.001" registration={register("pisRate", { valueAsNumber: true })} error={errors.pisRate?.message?.toString()} />
-        <InputField label="COFINS (%)" step="0.001" registration={register("cofinsRate", { valueAsNumber: true })} error={errors.cofinsRate?.message?.toString()} />
-        <InputField label="ICMS (%)" step="0.001" registration={register("icmsRate", { valueAsNumber: true })} error={errors.icmsRate?.message?.toString()} />
+        <MaskedField label="II (%)" name="iiRate" control={control} kind="percent-fraction" error={errors.iiRate?.message?.toString()} />
+        <MaskedField label="PIS (%)" name="pisRate" control={control} kind="percent-fraction" error={errors.pisRate?.message?.toString()} />
+        <MaskedField label="COFINS (%)" name="cofinsRate" control={control} kind="percent-fraction" error={errors.cofinsRate?.message?.toString()} />
+        <MaskedField label="ICMS (%)" name="icmsRate" control={control} kind="percent-fraction" error={errors.icmsRate?.message?.toString()} />
         <InputField label="Fator ICMS" step="0.001" registration={register("icmsFactor", { valueAsNumber: true })} error={errors.icmsFactor?.message?.toString()} />
-        <InputField label="Simples (%)" step="0.001" registration={register("salesTaxRate", { valueAsNumber: true })} error={errors.salesTaxRate?.message?.toString()} />
-        <InputField label="OpEx (%)" step="0.001" registration={register("opExRate", { valueAsNumber: true })} error={errors.opExRate?.message?.toString()} />
-        <InputField label="Siscomex (BRL)" step="0.01" registration={register("siscomexFixed", { valueAsNumber: true })} error={errors.siscomexFixed?.message?.toString()} />
-        <InputField label="Desp. Alfandeg. (BRL)" step="0.01" registration={register("customsOpCost", { valueAsNumber: true })} error={errors.customsOpCost?.message?.toString()} />
+        <MaskedField label="Simples (%)" name="salesTaxRate" control={control} kind="percent-fraction" error={errors.salesTaxRate?.message?.toString()} />
+        <MaskedField label="OpEx (%)" name="opExRate" control={control} kind="percent-fraction" error={errors.opExRate?.message?.toString()} />
+        <MaskedField label="Siscomex (BRL)" name="siscomexFixed" control={control} kind="currency-brl" error={errors.siscomexFixed?.message?.toString()} />
+        <MaskedField label="Desp. Alfandeg. (BRL)" name="customsOpCost" control={control} kind="currency-brl" error={errors.customsOpCost?.message?.toString()} />
         <InputField label="Preço Venda (BRL)" step="0.01" registration={register("sellingPrice")} error={errors.sellingPrice?.message?.toString()} />
 
         <div className="flex items-end gap-2 py-2">
@@ -191,6 +193,48 @@ export function ImportCostForm({ operationId, systemConfig }: ImportCostFormProp
           </button>
         </div>
       </form>
+    </div>
+  );
+}
+
+function MaskedField({
+  label,
+  name,
+  control,
+  kind,
+  error,
+}: {
+  label: string;
+  name: "fobValue" | "freight" | "insurance" | "iiRate" | "pisRate" | "cofinsRate" | "icmsRate" | "salesTaxRate" | "opExRate" | "siscomexFixed" | "customsOpCost";
+  control: Control<ImportCostValues>;
+  kind: "currency-usd" | "currency-brl" | "percent-fraction";
+  error?: string;
+}) {
+  return (
+    <div>
+      <label className="block text-xs font-medium text-gray-500 mb-1">{label}</label>
+      <Controller
+        name={name}
+        control={control}
+        render={({ field }) =>
+          kind === "percent-fraction" ? (
+            <PercentInput
+              scale="fraction"
+              value={field.value as number}
+              onChange={field.onChange}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          ) : (
+            <CurrencyInput
+              currency={kind === "currency-usd" ? "USD" : "BRL"}
+              value={field.value as number}
+              onChange={field.onChange}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          )
+        }
+      />
+      {error && <p className="mt-1 text-xs text-red-500 font-semibold">{error}</p>}
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { createProject } from "@/lib/actions";
 import { Plus } from "lucide-react";
+import { PercentInput } from "@/components/inputs/PercentInput";
 
 export function ProjectForm() {
   const [open, setOpen] = useState(false);
@@ -103,12 +104,9 @@ export function ProjectForm() {
           <label className="block text-sm font-medium text-gray-700 mb-1">
             Split do Investidor (%)
           </label>
-          <input
+          <PercentInput
             name="profitSplitPct"
-            type="number"
-            step="0.01"
-            min={0}
-            max={1}
+            scale="fraction"
             defaultValue={0.5}
             className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />

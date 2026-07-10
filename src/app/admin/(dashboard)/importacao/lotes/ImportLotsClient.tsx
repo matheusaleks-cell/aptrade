@@ -9,6 +9,9 @@ import {
 import { formatBRL } from "@/lib/calculations";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useRouter } from "next/navigation";
+import { IMPORT_LOT_STATUS_ORDER as STATUS_ORDER, IMPORT_LOT_STATUS_LABELS as STATUS_LABELS } from "@/lib/import-lot-status";
+import { CurrencyInput } from "@/components/inputs/CurrencyInput";
+import { PercentInput } from "@/components/inputs/PercentInput";
 import {
   Package,
   Plus,
@@ -19,22 +22,6 @@ import {
   CheckCircle,
   AlertCircle,
 } from "lucide-react";
-
-const STATUS_ORDER = [
-  "PEDIDO_FEITO",
-  "TRANSITO",
-  "NACIONALIZANDO",
-  "DISPONIVEL",
-  "LIQUIDADO",
-] as const;
-
-const STATUS_LABELS: Record<string, string> = {
-  PEDIDO_FEITO: "Pedido Feito",
-  TRANSITO: "Em Transito",
-  NACIONALIZANDO: "Nacionalizando",
-  DISPONIVEL: "Disponivel",
-  LIQUIDADO: "Liquidado",
-};
 
 interface ImportLot {
   id: string;
@@ -225,15 +212,15 @@ export function ImportLotsClient({
             </div>
             <div>
               <label className={labelClass}>Valor FOB (USD)</label>
-              <input name="fobValue" type="number" step="0.01" min={0} className={inputClass} placeholder="0.00" />
+              <CurrencyInput name="fobValue" currency="USD" className={inputClass} />
             </div>
             <div>
               <label className={labelClass}>Frete (USD)</label>
-              <input name="freight" type="number" step="0.01" min={0} className={inputClass} placeholder="0.00" />
+              <CurrencyInput name="freight" currency="USD" className={inputClass} />
             </div>
             <div>
               <label className={labelClass}>Seguro (USD)</label>
-              <input name="insurance" type="number" step="0.01" min={0} className={inputClass} placeholder="0.00" />
+              <CurrencyInput name="insurance" currency="USD" className={inputClass} />
             </div>
             <div>
               <label className={labelClass}>Taxa de Cambio (USD/BRL)</label>
@@ -248,7 +235,7 @@ export function ImportLotsClient({
             </div>
             <div>
               <label className={labelClass}>Margem Esperada (%)</label>
-              <input name="expectedMarginPct" type="number" step="0.01" className={inputClass} placeholder="Ex: 25" />
+              <PercentInput name="expectedMarginPct" scale="whole" className={inputClass} placeholder="Ex: 25" />
             </div>
           </div>
           <div className="flex justify-end">

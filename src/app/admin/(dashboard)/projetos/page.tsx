@@ -1,6 +1,7 @@
 import { getRecentProjects } from "@/lib/actions";
 import { ProjectForm } from "./ProjectForm";
 import { FolderOpen } from "lucide-react";
+import Link from "next/link";
 
 export default async function ProjetosPage() {
   const projects = await getRecentProjects();
@@ -43,7 +44,11 @@ export default async function ProjetosPage() {
               <tbody>
                 {projects.map((proj) => (
                   <tr key={proj.id} className="border-b border-gray-50 hover:bg-gray-50">
-                    <td className="py-2 px-3 font-medium text-gray-700">{proj.name}</td>
+                    <td className="py-2 px-3 font-medium text-gray-700">
+                      <Link href={`/admin/projetos/${proj.id}`} className="hover:underline">
+                        {proj.name}
+                      </Link>
+                    </td>
                     <td className="py-2 px-3 text-gray-600">{proj.productCategory}</td>
                     <td className="py-2 px-3 text-center">{proj.maxCycles}</td>
                     <td className="py-2 px-3 text-center">

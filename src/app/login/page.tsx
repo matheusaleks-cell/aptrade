@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { loginInvestor } from "@/lib/actions";
+import { loginPortalUser } from "@/lib/actions";
 import Link from "next/link";
 import { Eye, EyeOff, Lock, Mail, ArrowRight } from "lucide-react";
 
@@ -19,7 +19,7 @@ export default function LoginPage() {
       const formData = new FormData(e.currentTarget);
       await new Promise((resolve) => setTimeout(resolve, 400));
 
-      const result = await loginInvestor(formData);
+      const result = await loginPortalUser(formData);
       if (result?.error) {
         setError(result.error);
         setLoading(false);
@@ -78,7 +78,7 @@ export default function LoginPage() {
             APTRADE <span className="text-[#F5C400]">Funding</span>
           </h1>
           <p className="text-xs text-slate-500 mt-2 font-medium uppercase tracking-widest">
-            Área do Investidor
+            Área do Cliente
           </p>
         </div>
 

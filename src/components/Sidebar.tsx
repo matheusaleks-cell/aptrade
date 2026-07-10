@@ -25,6 +25,7 @@ import {
   Bell,
   Banknote,
   Wallet,
+  Handshake,
 } from "lucide-react";
 
 const investorLinks = [
@@ -37,6 +38,14 @@ const investorLinks = [
   { href: "/investidor/simulador", label: "Simulador", icon: Calculator },
   { href: "/investidor/notificacoes", label: "Notificações", icon: Bell },
   { href: "/investidor/perfil", label: "Perfil", icon: User },
+];
+
+const ownerLinks = [
+  { href: "/dono-projeto", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/dono-projeto/extrato", label: "Extrato", icon: FileText },
+  { href: "/dono-projeto/documentos", label: "Documentos", icon: ShieldCheck },
+  { href: "/dono-projeto/notificacoes", label: "Notificações", icon: Bell },
+  { href: "/dono-projeto/perfil", label: "Perfil", icon: User },
 ];
 
 interface SubMenu {
@@ -53,6 +62,7 @@ const adminLinks: (
   { href: "/admin/projetos", label: "Projetos", icon: FolderOpen },
   { href: "/admin/operacoes", label: "Operações", icon: Ship },
   { href: "/admin/investidores", label: "Investidores", icon: Users },
+  { href: "/admin/tomadores", label: "Tomadores", icon: Handshake },
   { href: "/admin/aportes", label: "Aportes", icon: Wallet },
   { href: "/admin/saques", label: "Saques", icon: Banknote },
   { href: "/admin/vendas", label: "Vendas", icon: ShoppingCart },
@@ -79,7 +89,7 @@ const adminLinks: (
 ];
 
 interface SidebarProps {
-  role: "INVESTOR" | "ADMIN";
+  role: "INVESTOR" | "ADMIN" | "PROJECT_OWNER";
   userName?: string;
   email?: string;
   approved?: boolean;
@@ -89,7 +99,7 @@ export function Sidebar({ role, userName, email, approved }: SidebarProps) {
   const pathname = usePathname();
   const [openMenus, setOpenMenus] = useState<Set<string>>(new Set());
 
-  const links = role === "ADMIN" ? adminLinks : investorLinks;
+  const links = role === "ADMIN" ? adminLinks : role === "PROJECT_OWNER" ? ownerLinks : investorLinks;
 
   function toggleMenu(label: string) {
     setOpenMenus((prev) => {
@@ -113,7 +123,7 @@ export function Sidebar({ role, userName, email, approved }: SidebarProps) {
           <img src="/logo.png" alt="Aptrade" className="h-8 w-auto object-contain" />
           <div className="border-l border-white/10 pl-2.5">
             <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">
-              {role === "ADMIN" ? "Administrador" : "Funding Hub"}
+              {role === "ADMIN" ? "Administrador" : role === "PROJECT_OWNER" ? "Portal do Tomador" : "Funding Hub"}
             </p>
           </div>
         </div>
@@ -185,7 +195,7 @@ export function Sidebar({ role, userName, email, approved }: SidebarProps) {
       </nav>
 
       <div className="p-4 border-t border-white/[0.04] space-y-3">
-        {role === "INVESTOR" && userName && (
+        {role !== "ADMIN" && userName && (
           <div className="p-3.5 bg-gradient-to-b from-white/[0.015] to-[#0c1022]/30 border border-white/[0.04] rounded-2xl flex items-center gap-3 transition-all duration-300 hover:bg-white/[0.03]">
             <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#F5C400] to-[#DF9A00] flex items-center justify-center text-black text-xs font-black shadow-[0_0_10px_rgba(245,196,0,0.2)] border border-black/10 shrink-0">
               {userName.substring(0, 2).toUpperCase()}
@@ -196,12 +206,12 @@ export function Sidebar({ role, userName, email, approved }: SidebarProps) {
                 {approved ? (
                   <span className="flex items-center gap-1 text-[9px] font-semibold text-emerald-400">
                     <span className="w-1 h-1 rounded-full bg-emerald-400 shrink-0" />
-                    Verificado CVM
+                    {role === "PROJECT_OWNER" ? "Cadastro Aprovado" : "Verificado CVM"}
                   </span>
                 ) : (
                   <span className="flex items-center gap-1 text-[9px] font-semibold text-amber-400">
                     <span className="w-1 h-1 rounded-full bg-amber-400 animate-pulse shrink-0" />
-                    Em análise CVM
+                    {role === "PROJECT_OWNER" ? "Cadastro em Análise" : "Em análise CVM"}
                   </span>
                 )}
               </div>

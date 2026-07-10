@@ -3,7 +3,7 @@ import { formatBRL } from "@/lib/calculations";
 import { StatCard } from "@/components/StatCard";
 import { AdminCharts } from "./AdminCharts";
 import { RevenueBarChart } from "@/components/RevenueBarChart";
-import { Users, FolderOpen, Ship, DollarSign, TrendingUp, Wallet, Banknote } from "lucide-react";
+import { Users, FolderOpen, Ship, DollarSign, TrendingUp, Wallet, Banknote, Calculator, ArrowRight } from "lucide-react";
 import Link from "next/link";
 
 export default async function AdminDashboard() {
@@ -29,9 +29,19 @@ export default async function AdminDashboard() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
-        <p className="text-sm text-gray-500 mt-1">Visão geral da plataforma</p>
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
+          <p className="text-sm text-gray-500 mt-1">Visão geral da plataforma</p>
+        </div>
+        <Link
+          href="/admin/simulador"
+          className="flex items-center gap-2 px-5 py-3 bg-emerald-600 text-white rounded-xl text-sm font-semibold hover:bg-emerald-700 transition-colors shadow-sm"
+        >
+          <Calculator size={16} />
+          Calcular Simulação
+          <ArrowRight size={14} />
+        </Link>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -169,9 +179,10 @@ export default async function AdminDashboard() {
 
         <div className="space-y-3">
           {recentProjects.map((proj) => (
-            <div
+            <Link
               key={proj.id}
-              className="flex items-center justify-between py-3 border-b border-gray-50 last:border-0"
+              href={`/admin/projetos/${proj.id}`}
+              className="flex items-center justify-between py-3 border-b border-gray-50 last:border-0 hover:bg-gray-50 rounded-lg px-2 -mx-2 transition-colors"
             >
               <div>
                 <p className="font-medium text-gray-800">{proj.name}</p>
@@ -186,7 +197,7 @@ export default async function AdminDashboard() {
                   {(proj.profitSplitPct * 100).toFixed(0)}%
                 </p>
               </div>
-            </div>
+            </Link>
           ))}
         </div>
       </div>

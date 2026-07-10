@@ -29,17 +29,17 @@ async function notify(userId: string, title: string, message: string, type: stri
 
 // ==================== AUTH ====================
 
-export async function loginInvestor(formData: FormData) {
+export async function loginPortalUser(formData: FormData) {
   const email = formData.get("email") as string;
   const password = formData.get("password") as string;
 
   const result = await authenticateUser(email, password);
   if (!result) return { error: "E-mail ou senha inválidos." };
-  if (result.user.role !== "INVESTOR")
-    return { error: "Acesso restrito a investidores." };
+  if (result.user.role !== "INVESTOR" && result.user.role !== "PROJECT_OWNER")
+    return { error: "Acesso restrito a investidores e tomadores." };
 
   await setSessionCookie(result.token);
-  redirect("/investidor");
+  redirect(result.user.role === "PROJECT_OWNER" ? "/dono-projeto" : "/investidor");
 }
 
 export async function loginAdmin(formData: FormData) {
@@ -310,12 +310,23 @@ export async function getInvestorProfile(email: string) {
       id: true,
       name: true,
       email: true,
+      personType: true,
       cpfCnpj: true,
       phone: true,
       bankName: true,
       bankAgency: true,
       bankAccount: true,
       pixKey: true,
+      cep: true,
+      street: true,
+      addressNumber: true,
+      complement: true,
+      neighborhood: true,
+      city: true,
+      state: true,
+      companyName: true,
+      tradeName: true,
+      stateRegistration: true,
       approved: true,
       createdAt: true,
       suitabilityResult: true,
@@ -406,6 +417,7 @@ export async function getOperationDetail(operationId: string) {
         include: { sales: { orderBy: { saleDate: "desc" } } },
       },
       investments: { include: { user: { select: { name: true, email: true } } } },
+      importLots: { orderBy: { createdAt: "asc" } },
     },
   });
 }
@@ -839,7 +851,7 @@ export async function getOpportunityDetail(operationId: string) {
   const operation = await prisma.fundingOperation.findUnique({
     where: { id: operationId },
     include: {
-      project: true,
+      project: { include: { owner: { select: { companyName: true, name: true } } } },
       importCosts: { where: { isActual: false }, take: 1 },
       _count: { select: { investments: true } },
     },
@@ -877,6 +889,10 @@ export async function getOpportunityDetail(operationId: string) {
       operationCode: operation.operationCode,
       projectName: operation.project.name,
       projectDescription: operation.project.description,
+      riskNotes: operation.project.riskNotes,
+      projectOwner: operation.project.owner
+        ? { companyName: operation.project.owner.companyName, name: operation.project.owner.name }
+        : null,
       productCategory: operation.project.productCategory,
       totalAmount: operation.totalAmount,
       fundedAmount: operation.fundedAmount,
@@ -1146,9 +1162,17 @@ export async function createWithdrawalRequest(amount: number) {
 
 // ==================== INVESTOR - NOTIFICAÇÕES ====================
 
+function isClientRole(role: string) {
+  return role === "INVESTOR" || role === "PROJECT_OWNER";
+}
+
+function notificationsPathFor(role: string) {
+  return role === "PROJECT_OWNER" ? "/dono-projeto/notificacoes" : "/investidor/notificacoes";
+}
+
 export async function getMyNotifications() {
   const session = await getSession();
-  if (!session || session.role !== "INVESTOR") return { error: "Não autorizado." };
+  if (!session || !isClientRole(session.role)) return { error: "Não autorizado." };
 
   const notifications = await prisma.notification.findMany({
     where: { userId: session.id },
@@ -1161,7 +1185,7 @@ export async function getMyNotifications() {
 
 export async function getUnreadNotificationCount() {
   const session = await getSession();
-  if (!session || session.role !== "INVESTOR") return 0;
+  if (!session || !isClientRole(session.role)) return 0;
 
   return prisma.notification.count({
     where: { userId: session.id, read: false },
@@ -1170,27 +1194,27 @@ export async function getUnreadNotificationCount() {
 
 export async function markNotificationRead(notificationId: string) {
   const session = await getSession();
-  if (!session || session.role !== "INVESTOR") return { error: "Não autorizado." };
+  if (!session || !isClientRole(session.role)) return { error: "Não autorizado." };
 
-  await prisma.notification.update({
-    where: { id: notificationId },
+  await prisma.notification.updateMany({
+    where: { id: notificationId, userId: session.id },
     data: { read: true },
   });
 
-  revalidatePath("/investidor/notificacoes");
+  revalidatePath(notificationsPathFor(session.role));
   return { success: true };
 }
 
 export async function markAllNotificationsRead() {
   const session = await getSession();
-  if (!session || session.role !== "INVESTOR") return { error: "Não autorizado." };
+  if (!session || !isClientRole(session.role)) return { error: "Não autorizado." };
 
   await prisma.notification.updateMany({
     where: { userId: session.id, read: false },
     data: { read: true },
   });
 
-  revalidatePath("/investidor/notificacoes");
+  revalidatePath(notificationsPathFor(session.role));
   return { success: true };
 }
 
@@ -1202,14 +1226,31 @@ export async function updateMyProfile(data: {
   bankAgency?: string | null;
   bankAccount?: string | null;
   pixKey?: string | null;
+  personType?: string;
+  cpfCnpj?: string | null;
+  cep?: string | null;
+  street?: string | null;
+  addressNumber?: string | null;
+  complement?: string | null;
+  neighborhood?: string | null;
+  city?: string | null;
+  state?: string | null;
+  companyName?: string | null;
+  tradeName?: string | null;
+  stateRegistration?: string | null;
 }) {
   const session = await getSession();
   if (!session || session.role !== "INVESTOR") return { error: "Não autorizado." };
 
-  await prisma.user.update({
-    where: { id: session.id },
-    data,
-  });
+  try {
+    await prisma.user.update({
+      where: { id: session.id },
+      data,
+    });
+  } catch (e: any) {
+    if (e?.code === "P2002") return { error: "CPF/CNPJ ja cadastrado em outra conta." };
+    return { error: "Erro ao salvar dados." };
+  }
 
   revalidatePath("/investidor/perfil");
   return { success: true };

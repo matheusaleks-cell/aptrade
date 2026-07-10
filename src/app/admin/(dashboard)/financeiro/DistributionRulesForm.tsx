@@ -4,6 +4,7 @@ import { useState } from "react";
 import { saveSplitRules } from "@/lib/actions-financial";
 import { toast } from "sonner";
 import { Save, Settings } from "lucide-react";
+import { PercentInput } from "@/components/inputs/PercentInput";
 
 interface SplitRule {
   id?: string;
@@ -61,49 +62,37 @@ export function DistributionRulesForm({ initialRules }: { initialRules: SplitRul
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
             <label className={labelClass}>Investidor (%)</label>
-            <input
-              type="number"
-              step="0.1"
-              min={0}
-              max={100}
+            <PercentInput
+              scale="whole"
               value={rules.investorPct}
-              onChange={(e) => setRules({ ...rules, investorPct: parseFloat(e.target.value) || 0 })}
+              onChange={(v) => setRules({ ...rules, investorPct: v })}
               className={inputClass}
             />
           </div>
           <div>
             <label className={labelClass}>Empresa (%)</label>
-            <input
-              type="number"
-              step="0.1"
-              min={0}
-              max={100}
+            <PercentInput
+              scale="whole"
               value={rules.companyPct}
-              onChange={(e) => setRules({ ...rules, companyPct: parseFloat(e.target.value) || 0 })}
+              onChange={(v) => setRules({ ...rules, companyPct: v })}
               className={inputClass}
             />
           </div>
           <div>
             <label className={labelClass}>Reserva (%)</label>
-            <input
-              type="number"
-              step="0.1"
-              min={0}
-              max={100}
+            <PercentInput
+              scale="whole"
               value={rules.reservePct}
-              onChange={(e) => setRules({ ...rules, reservePct: parseFloat(e.target.value) || 0 })}
+              onChange={(v) => setRules({ ...rules, reservePct: v })}
               className={inputClass}
             />
           </div>
           <div>
             <label className={labelClass}>Reinvestimento (%)</label>
-            <input
-              type="number"
-              step="0.1"
-              min={0}
-              max={100}
+            <PercentInput
+              scale="whole"
               value={rules.reinvestmentPct}
-              onChange={(e) => setRules({ ...rules, reinvestmentPct: parseFloat(e.target.value) || 0 })}
+              onChange={(v) => setRules({ ...rules, reinvestmentPct: v })}
               className={inputClass}
             />
           </div>

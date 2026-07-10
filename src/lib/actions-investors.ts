@@ -124,10 +124,21 @@ export async function getInvestorDetail(id: string) {
       id: investor.id,
       name: investor.name,
       email: investor.email,
+      personType: investor.personType,
       cpfCnpj: investor.cpfCnpj,
       phone: investor.phone,
       rg: investor.rg,
       address: investor.address,
+      cep: investor.cep,
+      street: investor.street,
+      addressNumber: investor.addressNumber,
+      complement: investor.complement,
+      neighborhood: investor.neighborhood,
+      city: investor.city,
+      state: investor.state,
+      companyName: investor.companyName,
+      tradeName: investor.tradeName,
+      stateRegistration: investor.stateRegistration,
       profession: investor.profession,
       bankName: investor.bankName,
       bankAgency: investor.bankAgency,
@@ -186,7 +197,18 @@ export async function createInvestor(formData: FormData) {
         cpfCnpj,
         phone,
         rg: (formData.get("rg") as string) || null,
+        personType: (formData.get("personType") as string) || "PF",
         address: (formData.get("address") as string) || null,
+        cep: (formData.get("cep") as string) || null,
+        street: (formData.get("street") as string) || null,
+        addressNumber: (formData.get("addressNumber") as string) || null,
+        complement: (formData.get("complement") as string) || null,
+        neighborhood: (formData.get("neighborhood") as string) || null,
+        city: (formData.get("city") as string) || null,
+        state: (formData.get("state") as string) || null,
+        companyName: (formData.get("companyName") as string) || null,
+        tradeName: (formData.get("tradeName") as string) || null,
+        stateRegistration: (formData.get("stateRegistration") as string) || null,
         profession: (formData.get("profession") as string) || null,
         bankName: (formData.get("bankName") as string) || null,
         bankAgency: (formData.get("bankAgency") as string) || null,
@@ -224,6 +246,17 @@ export async function updateInvestor(
     commercialRefs?: string | null;
     approved?: boolean;
     isQualifiedInvestor?: boolean;
+    personType?: string;
+    cep?: string | null;
+    street?: string | null;
+    addressNumber?: string | null;
+    complement?: string | null;
+    neighborhood?: string | null;
+    city?: string | null;
+    state?: string | null;
+    companyName?: string | null;
+    tradeName?: string | null;
+    stateRegistration?: string | null;
   }
 ) {
   const session = await getSession();

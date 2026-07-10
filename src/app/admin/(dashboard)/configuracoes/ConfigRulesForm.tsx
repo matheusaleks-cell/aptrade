@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Percent, Shield, CheckCircle } from "lucide-react";
 import { updateSystemConfig } from "@/lib/actions";
-import { Input } from "@/components/ui/input";
+import { PercentInput } from "@/components/inputs/PercentInput";
+import { CurrencyInput } from "@/components/inputs/CurrencyInput";
 
 const configRulesSchema = z.object({
   ii: z.number().min(0, "O valor não pode ser negativo"),
@@ -41,6 +42,7 @@ export function ConfigRulesForm({ adminName, initialConfig }: ConfigRulesFormPro
   const {
     register,
     handleSubmit,
+    control,
     formState: { errors },
   } = useForm<ConfigRulesValues>({
     resolver: zodResolver(configRulesSchema),
@@ -114,15 +116,18 @@ export function ConfigRulesForm({ adminName, initialConfig }: ConfigRulesFormPro
                 <label className="block text-xs font-semibold text-gray-600 mb-2">
                   Imposto de Importação (II)
                 </label>
-                <div className="relative">
-                  <Input
-                    type="number"
-                    step="0.01"
-                    {...register("ii", { valueAsNumber: true })}
-                    className="w-full pl-4 pr-10 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 font-medium focus:bg-white focus:outline-none focus:border-[#DF9A00] transition-all"
-                  />
-                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-bold">%</span>
-                </div>
+                <Controller
+                  name="ii"
+                  control={control}
+                  render={({ field }) => (
+                    <PercentInput
+                      scale="whole"
+                      value={field.value}
+                      onChange={field.onChange}
+                      className="w-full pl-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 font-medium focus:bg-white focus:outline-none focus:border-[#DF9A00] transition-all"
+                    />
+                  )}
+                />
                 {errors.ii && (
                   <p className="mt-1 text-xs text-red-500 font-medium">{errors.ii.message}</p>
                 )}
@@ -132,15 +137,18 @@ export function ConfigRulesForm({ adminName, initialConfig }: ConfigRulesFormPro
                 <label className="block text-xs font-semibold text-gray-600 mb-2">
                   PIS Aduaneiro
                 </label>
-                <div className="relative">
-                  <Input
-                    type="number"
-                    step="0.01"
-                    {...register("pis", { valueAsNumber: true })}
-                    className="w-full pl-4 pr-10 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 font-medium focus:bg-white focus:outline-none focus:border-[#DF9A00] transition-all"
-                  />
-                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-bold">%</span>
-                </div>
+                <Controller
+                  name="pis"
+                  control={control}
+                  render={({ field }) => (
+                    <PercentInput
+                      scale="whole"
+                      value={field.value}
+                      onChange={field.onChange}
+                      className="w-full pl-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 font-medium focus:bg-white focus:outline-none focus:border-[#DF9A00] transition-all"
+                    />
+                  )}
+                />
                 {errors.pis && (
                   <p className="mt-1 text-xs text-red-500 font-medium">{errors.pis.message}</p>
                 )}
@@ -150,15 +158,18 @@ export function ConfigRulesForm({ adminName, initialConfig }: ConfigRulesFormPro
                 <label className="block text-xs font-semibold text-gray-600 mb-2">
                   COFINS Aduaneiro
                 </label>
-                <div className="relative">
-                  <Input
-                    type="number"
-                    step="0.01"
-                    {...register("cofins", { valueAsNumber: true })}
-                    className="w-full pl-4 pr-10 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 font-medium focus:bg-white focus:outline-none focus:border-[#DF9A00] transition-all"
-                  />
-                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-bold">%</span>
-                </div>
+                <Controller
+                  name="cofins"
+                  control={control}
+                  render={({ field }) => (
+                    <PercentInput
+                      scale="whole"
+                      value={field.value}
+                      onChange={field.onChange}
+                      className="w-full pl-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 font-medium focus:bg-white focus:outline-none focus:border-[#DF9A00] transition-all"
+                    />
+                  )}
+                />
                 {errors.cofins && (
                   <p className="mt-1 text-xs text-red-500 font-medium">{errors.cofins.message}</p>
                 )}
@@ -168,15 +179,18 @@ export function ConfigRulesForm({ adminName, initialConfig }: ConfigRulesFormPro
                 <label className="block text-xs font-semibold text-gray-600 mb-2">
                   ICMS de Importação
                 </label>
-                <div className="relative">
-                  <Input
-                    type="number"
-                    step="0.01"
-                    {...register("icms", { valueAsNumber: true })}
-                    className="w-full pl-4 pr-10 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 font-medium focus:bg-white focus:outline-none focus:border-[#DF9A00] transition-all"
-                  />
-                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-bold">%</span>
-                </div>
+                <Controller
+                  name="icms"
+                  control={control}
+                  render={({ field }) => (
+                    <PercentInput
+                      scale="whole"
+                      value={field.value}
+                      onChange={field.onChange}
+                      className="w-full pl-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 font-medium focus:bg-white focus:outline-none focus:border-[#DF9A00] transition-all"
+                    />
+                  )}
+                />
                 {errors.icms && (
                   <p className="mt-1 text-xs text-red-500 font-medium">{errors.icms.message}</p>
                 )}
@@ -186,15 +200,18 @@ export function ConfigRulesForm({ adminName, initialConfig }: ConfigRulesFormPro
                 <label className="block text-xs font-semibold text-gray-600 mb-2">
                   Imposto sobre Vendas (Sales Tax)
                 </label>
-                <div className="relative">
-                  <Input
-                    type="number"
-                    step="0.01"
-                    {...register("salesTax", { valueAsNumber: true })}
-                    className="w-full pl-4 pr-10 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 font-medium focus:bg-white focus:outline-none focus:border-[#DF9A00] transition-all"
-                  />
-                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-bold">%</span>
-                </div>
+                <Controller
+                  name="salesTax"
+                  control={control}
+                  render={({ field }) => (
+                    <PercentInput
+                      scale="whole"
+                      value={field.value}
+                      onChange={field.onChange}
+                      className="w-full pl-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 font-medium focus:bg-white focus:outline-none focus:border-[#DF9A00] transition-all"
+                    />
+                  )}
+                />
                 {errors.salesTax && (
                   <p className="mt-1 text-xs text-red-500 font-medium">{errors.salesTax.message}</p>
                 )}
@@ -204,15 +221,18 @@ export function ConfigRulesForm({ adminName, initialConfig }: ConfigRulesFormPro
                 <label className="block text-xs font-semibold text-gray-600 mb-2">
                   Taxa Operacional OpEx
                 </label>
-                <div className="relative">
-                  <Input
-                    type="number"
-                    step="0.01"
-                    {...register("opEx", { valueAsNumber: true })}
-                    className="w-full pl-4 pr-10 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 font-medium focus:bg-white focus:outline-none focus:border-[#DF9A00] transition-all"
-                  />
-                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-bold">%</span>
-                </div>
+                <Controller
+                  name="opEx"
+                  control={control}
+                  render={({ field }) => (
+                    <PercentInput
+                      scale="whole"
+                      value={field.value}
+                      onChange={field.onChange}
+                      className="w-full pl-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 font-medium focus:bg-white focus:outline-none focus:border-[#DF9A00] transition-all"
+                    />
+                  )}
+                />
                 {errors.opEx && (
                   <p className="mt-1 text-xs text-red-500 font-medium">{errors.opEx.message}</p>
                 )}
@@ -241,10 +261,16 @@ export function ConfigRulesForm({ adminName, initialConfig }: ConfigRulesFormPro
                 <label className="block text-xs font-semibold text-gray-600 mb-2">
                   Limite Anual de Varejo (R$)
                 </label>
-                <Input
-                  type="number"
-                  {...register("cvmLimit", { valueAsNumber: true })}
-                  className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 font-medium focus:bg-white focus:outline-none focus:border-[#DF9A00] transition-all"
+                <Controller
+                  name="cvmLimit"
+                  control={control}
+                  render={({ field }) => (
+                    <CurrencyInput
+                      value={field.value}
+                      onChange={field.onChange}
+                      className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 font-medium focus:bg-white focus:outline-none focus:border-[#DF9A00] transition-all"
+                    />
+                  )}
                 />
                 {errors.cvmLimit && (
                   <p className="mt-1 text-xs text-red-500 font-medium">{errors.cvmLimit.message}</p>

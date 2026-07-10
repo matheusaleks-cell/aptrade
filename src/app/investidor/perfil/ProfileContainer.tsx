@@ -19,9 +19,11 @@ import {
   Shield
 } from "lucide-react";
 import Link from "next/link";
-import { PasswordForm } from "./PasswordForm";
+import { PasswordForm } from "@/components/PasswordForm";
 import { updateInvestorSuitability, updateInvestorQualifiedStatus, updateMyProfile } from "@/lib/actions";
+import { lookupCep, lookupCnpj } from "@/lib/actions-lookup";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { MapPin, Search, Building2 } from "lucide-react";
 
 import { toast } from "sonner";
 
@@ -30,12 +32,23 @@ interface ProfileContainerProps {
     id: string;
     name: string;
     email: string;
+    personType?: string | null;
     cpfCnpj: string | null;
     phone: string | null;
     bankName: string | null;
     bankAgency: string | null;
     bankAccount: string | null;
     pixKey: string | null;
+    cep?: string | null;
+    street?: string | null;
+    addressNumber?: string | null;
+    complement?: string | null;
+    neighborhood?: string | null;
+    city?: string | null;
+    state?: string | null;
+    companyName?: string | null;
+    tradeName?: string | null;
+    stateRegistration?: string | null;
     approved: boolean;
     createdAt: Date | string;
     investedThisYear: number;
@@ -70,7 +83,57 @@ export function ProfileContainer({ profile }: ProfileContainerProps) {
   const [editBankAgency, setEditBankAgency] = useState(profile.bankAgency || "");
   const [editBankAccount, setEditBankAccount] = useState(profile.bankAccount || "");
   const [editPixKey, setEditPixKey] = useState(profile.pixKey || "");
+  const [editPersonType, setEditPersonType] = useState(profile.personType || "PF");
+  const [editCpfCnpj, setEditCpfCnpj] = useState(profile.cpfCnpj || "");
+  const [editCep, setEditCep] = useState(profile.cep || "");
+  const [editStreet, setEditStreet] = useState(profile.street || "");
+  const [editAddressNumber, setEditAddressNumber] = useState(profile.addressNumber || "");
+  const [editComplement, setEditComplement] = useState(profile.complement || "");
+  const [editNeighborhood, setEditNeighborhood] = useState(profile.neighborhood || "");
+  const [editCity, setEditCity] = useState(profile.city || "");
+  const [editState, setEditState] = useState(profile.state || "");
+  const [editCompanyName, setEditCompanyName] = useState(profile.companyName || "");
+  const [editTradeName, setEditTradeName] = useState(profile.tradeName || "");
+  const [editStateRegistration, setEditStateRegistration] = useState(profile.stateRegistration || "");
   const [savingProfile, setSavingProfile] = useState(false);
+  const [lookingCep, setLookingCep] = useState(false);
+  const [lookingCnpj, setLookingCnpj] = useState(false);
+
+  const handleLookupCep = async () => {
+    setLookingCep(true);
+    const res = await lookupCep(editCep);
+    setLookingCep(false);
+    if (res.error || !res.data) {
+      toast.error(res.error || "CEP não encontrado.");
+      return;
+    }
+    setEditStreet(res.data.street);
+    setEditNeighborhood(res.data.neighborhood);
+    setEditCity(res.data.city);
+    setEditState(res.data.state);
+    toast.success("Endereço preenchido a partir do CEP.");
+  };
+
+  const handleLookupCnpj = async () => {
+    setLookingCnpj(true);
+    const res = await lookupCnpj(editCpfCnpj);
+    setLookingCnpj(false);
+    if (res.error || !res.data) {
+      toast.error(res.error || "CNPJ não encontrado.");
+      return;
+    }
+    setEditCompanyName(res.data.companyName);
+    setEditTradeName(res.data.tradeName);
+    setEditCep(res.data.cep);
+    setEditStreet(res.data.street);
+    setEditAddressNumber(res.data.addressNumber);
+    setEditComplement(res.data.complement);
+    setEditNeighborhood(res.data.neighborhood);
+    setEditCity(res.data.city);
+    setEditState(res.data.state);
+    if (res.data.phone) setEditPhone(res.data.phone);
+    toast.success("Dados da empresa preenchidos a partir do CNPJ.");
+  };
 
   const handleSaveProfile = async () => {
     setSavingProfile(true);
@@ -80,6 +143,18 @@ export function ProfileContainer({ profile }: ProfileContainerProps) {
       bankAgency: editBankAgency || null,
       bankAccount: editBankAccount || null,
       pixKey: editPixKey || null,
+      personType: editPersonType,
+      cpfCnpj: editCpfCnpj || null,
+      cep: editCep || null,
+      street: editStreet || null,
+      addressNumber: editAddressNumber || null,
+      complement: editComplement || null,
+      neighborhood: editNeighborhood || null,
+      city: editCity || null,
+      state: editState || null,
+      companyName: editPersonType === "PJ" ? editCompanyName || null : null,
+      tradeName: editPersonType === "PJ" ? editTradeName || null : null,
+      stateRegistration: editPersonType === "PJ" ? editStateRegistration || null : null,
     });
     setSavingProfile(false);
     if (res && "error" in res && res.error) {
@@ -440,8 +515,99 @@ export function ProfileContainer({ profile }: ProfileContainerProps) {
                   <div className="space-y-1">
                     {renderInfoRow("Nome Completo", profile.name)}
                     {renderInfoRow("E-mail Principal", profile.email, <Mail size={14} className="text-slate-550" />)}
+
                     {editMode ? (
                       <div className="py-3 border-b border-white/5 space-y-3">
+                        <div>
+                          <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Tipo de Pessoa</label>
+                          <div className="flex gap-2 mt-1">
+                            <button
+                              type="button"
+                              onClick={() => setEditPersonType("PF")}
+                              className={`flex-1 text-xs font-bold py-2 rounded-xl border transition-all ${editPersonType === "PF" ? "bg-[#F5C400]/10 border-[#F5C400]/40 text-[#F5C400]" : "bg-black/30 border-white/10 text-slate-400"}`}
+                            >
+                              Pessoa Física
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditPersonType("PJ")}
+                              className={`flex-1 text-xs font-bold py-2 rounded-xl border transition-all ${editPersonType === "PJ" ? "bg-[#F5C400]/10 border-[#F5C400]/40 text-[#F5C400]" : "bg-black/30 border-white/10 text-slate-400"}`}
+                            >
+                              Pessoa Jurídica
+                            </button>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{editPersonType === "PJ" ? "CNPJ" : "CPF"}</label>
+                          <div className="flex gap-2 mt-1">
+                            <input type="text" value={editCpfCnpj} onChange={(e) => setEditCpfCnpj(e.target.value)} placeholder={editPersonType === "PJ" ? "00.000.000/0000-00" : "000.000.000-00"} className="flex-1 px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-[#F5C400]/50" />
+                            {editPersonType === "PJ" && (
+                              <button
+                                type="button"
+                                onClick={handleLookupCnpj}
+                                disabled={lookingCnpj}
+                                title="Buscar dados da empresa pelo CNPJ"
+                                className="px-3 rounded-xl bg-[#F5C400]/10 border border-[#F5C400]/30 text-[#F5C400] hover:bg-[#F5C400]/20 transition-colors disabled:opacity-40 shrink-0"
+                              >
+                                {lookingCnpj ? "..." : <Search size={14} />}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {editPersonType === "PJ" && (
+                          <div className="space-y-3 p-3 bg-black/20 border border-white/5 rounded-xl">
+                            <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                              <Building2 size={12} /> Dados da Empresa
+                            </div>
+                            <div>
+                              <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Razão Social</label>
+                              <input type="text" value={editCompanyName} onChange={(e) => setEditCompanyName(e.target.value)} placeholder="Razão social da empresa" className="w-full mt-1 px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-[#F5C400]/50" />
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                              <div>
+                                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Nome Fantasia</label>
+                                <input type="text" value={editTradeName} onChange={(e) => setEditTradeName(e.target.value)} className="w-full mt-1 px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-[#F5C400]/50" />
+                              </div>
+                              <div>
+                                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Inscrição Estadual</label>
+                                <input type="text" value={editStateRegistration} onChange={(e) => setEditStateRegistration(e.target.value)} placeholder="ISENTO se não houver" className="w-full mt-1 px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-[#F5C400]/50" />
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="space-y-3 p-3 bg-black/20 border border-white/5 rounded-xl">
+                          <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                            <MapPin size={12} /> Endereço
+                          </div>
+                          <div className="flex gap-2">
+                            <input type="text" value={editCep} onChange={(e) => setEditCep(e.target.value)} placeholder="CEP" className="w-32 px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-[#F5C400]/50" />
+                            <button
+                              type="button"
+                              onClick={handleLookupCep}
+                              disabled={lookingCep}
+                              title="Buscar endereço pelo CEP"
+                              className="px-3 rounded-xl bg-[#F5C400]/10 border border-[#F5C400]/30 text-[#F5C400] hover:bg-[#F5C400]/20 transition-colors disabled:opacity-40 shrink-0"
+                            >
+                              {lookingCep ? "..." : <Search size={14} />}
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-3 gap-3">
+                            <input type="text" value={editStreet} onChange={(e) => setEditStreet(e.target.value)} placeholder="Rua / Logradouro" className="col-span-2 px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-[#F5C400]/50" />
+                            <input type="text" value={editAddressNumber} onChange={(e) => setEditAddressNumber(e.target.value)} placeholder="Número" className="px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-[#F5C400]/50" />
+                          </div>
+                          <div className="grid grid-cols-2 gap-3">
+                            <input type="text" value={editComplement} onChange={(e) => setEditComplement(e.target.value)} placeholder="Complemento" className="px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-[#F5C400]/50" />
+                            <input type="text" value={editNeighborhood} onChange={(e) => setEditNeighborhood(e.target.value)} placeholder="Bairro" className="px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-[#F5C400]/50" />
+                          </div>
+                          <div className="grid grid-cols-3 gap-3">
+                            <input type="text" value={editCity} onChange={(e) => setEditCity(e.target.value)} placeholder="Cidade" className="col-span-2 px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-[#F5C400]/50" />
+                            <input type="text" value={editState} onChange={(e) => setEditState(e.target.value.toUpperCase())} placeholder="UF" maxLength={2} className="px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-[#F5C400]/50 uppercase" />
+                          </div>
+                        </div>
+
                         <div>
                           <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Telefone / WhatsApp</label>
                           <input type="text" value={editPhone} onChange={(e) => setEditPhone(e.target.value)} placeholder="(00) 00000-0000" className="w-full mt-1 px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-[#F5C400]/50" />
@@ -467,13 +633,28 @@ export function ProfileContainer({ profile }: ProfileContainerProps) {
                       </div>
                     ) : (
                       <>
+                        {renderInfoRow("Tipo de Pessoa", profile.personType === "PJ" ? "Pessoa Jurídica" : "Pessoa Física")}
+                        {renderInfoRow(profile.personType === "PJ" ? "CNPJ" : "CPF", profile.cpfCnpj || "Não informado")}
+                        {profile.personType === "PJ" && (
+                          <>
+                            {renderInfoRow("Razão Social", profile.companyName || "Não informado", <Building2 size={14} className="text-slate-550" />)}
+                            {renderInfoRow("Nome Fantasia", profile.tradeName || "Não informado")}
+                            {renderInfoRow("Inscrição Estadual", profile.stateRegistration || "Não informado")}
+                          </>
+                        )}
+                        {renderInfoRow(
+                          "Endereço",
+                          profile.street
+                            ? `${profile.street}, ${profile.addressNumber || "s/n"}${profile.complement ? ` - ${profile.complement}` : ""} — ${profile.neighborhood || ""}, ${profile.city || ""}/${profile.state || ""} — ${profile.cep || ""}`
+                            : "Não informado",
+                          <MapPin size={14} className="text-slate-550" />
+                        )}
                         {renderInfoRow("Telefone / WhatsApp", profile.phone || "Não informado", <Phone size={14} className="text-slate-550" />)}
                         {renderInfoRow("Banco", profile.bankName || "Não informado", <Landmark size={14} className="text-slate-550" />)}
                         {renderInfoRow("Agência / Conta", `${profile.bankAgency || "—"} / ${profile.bankAccount || "—"}`)}
                         {renderInfoRow("Chave PIX", profile.pixKey || "Não cadastrada", <CreditCard size={14} className="text-slate-550" />)}
                       </>
                     )}
-                    {renderInfoRow("CPF / CNPJ", profile.cpfCnpj || "Não informado")}
                     {renderInfoRow("Membro desde", new Date(profile.createdAt).toLocaleDateString("pt-BR"), <Calendar size={14} className="text-slate-550" />)}
                   </div>
                 </div>

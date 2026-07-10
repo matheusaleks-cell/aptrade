@@ -1,0 +1,58 @@
+import { getProjectOwnerOnboarding } from "@/lib/actions-project-owner";
+import { OwnerOnboardingPanel } from "./OwnerOnboardingPanel";
+import { notFound } from "next/navigation";
+import { StatusBadge } from "@/components/StatusBadge";
+import { FolderOpen, Ship } from "lucide-react";
+
+export default async function ProjectDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const res = await getProjectOwnerOnboarding(id);
+
+  if ("error" in res) notFound();
+  const project = res.data;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900">{project.name}</h1>
+        <p className="text-sm text-gray-500 mt-1">{project.productCategory}</p>
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="flex items-center gap-2 mb-4">
+          <Ship size={18} className="text-gray-500" />
+          <h3 className="text-sm font-semibold text-gray-700">Operações</h3>
+        </div>
+        {project.operations.length === 0 ? (
+          <p className="text-sm text-gray-400">Nenhuma operação vinculada ainda.</p>
+        ) : (
+          <div className="space-y-2">
+            {project.operations.map((op) => (
+              <div
+                key={op.id}
+                className="flex items-center justify-between py-2 px-3 bg-gray-50 rounded-lg border border-gray-100"
+              >
+                <span className="text-sm font-medium text-gray-700">{op.operationCode}</span>
+                <StatusBadge status={op.status} />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="flex items-center gap-2 mb-4">
+          <FolderOpen size={18} className="text-gray-500" />
+          <h3 className="text-sm font-semibold text-gray-700">
+            Cadastro da Empresa e Liberação de Acesso do Tomador
+          </h3>
+        </div>
+        <OwnerOnboardingPanel projectId={project.id} owner={project.owner} />
+      </div>
+    </div>
+  );
+}

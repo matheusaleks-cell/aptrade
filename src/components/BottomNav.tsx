@@ -2,17 +2,27 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Briefcase, FileText, User } from "lucide-react";
+import { LayoutDashboard, Briefcase, FileText, User, ShieldCheck, Bell } from "lucide-react";
 
-const navItems = [
+const investorItems = [
   { href: "/investidor", label: "Dashboard", icon: LayoutDashboard },
   { href: "/investidor/portfolio", label: "Portfólio", icon: Briefcase },
   { href: "/investidor/extrato", label: "Extrato", icon: FileText },
   { href: "/investidor/perfil", label: "Perfil", icon: User },
 ];
 
-export function BottomNav() {
+const ownerItems = [
+  { href: "/dono-projeto", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/dono-projeto/extrato", label: "Extrato", icon: FileText },
+  { href: "/dono-projeto/documentos", label: "Docs", icon: ShieldCheck },
+  { href: "/dono-projeto/notificacoes", label: "Alertas", icon: Bell },
+  { href: "/dono-projeto/perfil", label: "Perfil", icon: User },
+];
+
+export function BottomNav({ role = "INVESTOR" }: { role?: "INVESTOR" | "PROJECT_OWNER" }) {
   const pathname = usePathname();
+  const navItems = role === "PROJECT_OWNER" ? ownerItems : investorItems;
+  const homeHref = role === "PROJECT_OWNER" ? "/dono-projeto" : "/investidor";
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 h-16 bg-[#060813]/95 backdrop-blur-lg border-t border-white/[0.05] z-50 flex md:hidden items-center justify-around px-4 shadow-[0_-8px_30px_rgba(0,0,0,0.4)] rounded-t-[20px]">
@@ -21,8 +31,8 @@ export function BottomNav() {
         // Para o Dashboard, correspondência exata para evitar ativar em subrotas.
         // Para os demais, verifica se o pathname inicia com a rota correspondente.
         const isActive =
-          item.href === "/investidor"
-            ? pathname === "/investidor"
+          item.href === homeHref
+            ? pathname === homeHref
             : pathname.startsWith(item.href);
 
         return (

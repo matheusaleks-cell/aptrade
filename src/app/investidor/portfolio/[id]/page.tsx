@@ -3,8 +3,9 @@ import { redirect } from "next/navigation";
 import { getOperationDetail } from "@/lib/actions";
 import { formatBRL, calcNationalization } from "@/lib/calculations";
 import Link from "next/link";
-import { ArrowLeft, Package, FileText, Clock } from "lucide-react";
+import { ArrowLeft, Package, FileText, Clock, Ship } from "lucide-react";
 import { ContractSign } from "./ContractSign";
+import { CargoPipeline } from "@/components/CargoPipeline";
 
 export default async function OperationDetailPage({
   params,
@@ -182,6 +183,15 @@ export default async function OperationDetailPage({
             ))}
           </div>
         )}
+      </div>
+
+      {/* Passo a Passo da Carga */}
+      <div className="bg-white dark:glass-card-fintech rounded-[28px] border border-gray-200 dark:border-white/[0.03] p-6 shadow-2xl hover:border-[#F5C400]/20 transition-all duration-300 animate-fade-in-up delay-150">
+        <div className="flex items-center gap-2 mb-6 border-b border-white/5 pb-3">
+          <Ship size={14} className="text-slate-400" />
+          <h2 className="text-sm font-semibold text-white">Passo a Passo da Carga</h2>
+        </div>
+        <CargoPipeline lots={operation.importLots} />
       </div>
 
       {/* Processo de Importação */}

@@ -1,7 +1,7 @@
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getMyNotifications } from "@/lib/actions";
-import { NotificacoesClient } from "./NotificacoesClient";
+import { NotificacoesClient } from "@/components/NotificacoesClient";
 
 export default async function NotificacoesPage() {
   const session = await getSession();

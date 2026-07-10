@@ -6,7 +6,7 @@ import Link from "next/link";
 
 interface HeaderProps {
   userName: string;
-  role?: "INVESTOR" | "ADMIN";
+  role?: "INVESTOR" | "ADMIN" | "PROJECT_OWNER";
   unreadNotifications?: number;
   indicators?: {
     usdRate?: number;
@@ -17,7 +17,7 @@ interface HeaderProps {
 }
 
 export function Header({ userName, role = "INVESTOR", unreadNotifications = 0, indicators }: HeaderProps) {
-  const isInvestor = role === "INVESTOR";
+  const isInvestor = role !== "ADMIN";
   const [usd, setUsd] = useState(indicators?.usdRate ?? 0);
 
   useEffect(() => {
@@ -110,7 +110,7 @@ export function Header({ userName, role = "INVESTOR", unreadNotifications = 0, i
         )}
 
         <Link
-          href={isInvestor ? "/investidor/notificacoes" : "#"}
+          href={role === "PROJECT_OWNER" ? "/dono-projeto/notificacoes" : role === "INVESTOR" ? "/investidor/notificacoes" : "#"}
           className={`relative p-2.5 rounded-xl transition-all duration-300 cursor-pointer ${
             isInvestor
               ? "text-slate-400 hover:text-white hover:bg-white/[0.03] border border-transparent hover:border-white/[0.04]"
@@ -139,8 +139,11 @@ export function Header({ userName, role = "INVESTOR", unreadNotifications = 0, i
             <span className={`block text-xs font-black tracking-wide ${
               isInvestor ? "text-slate-100" : "text-gray-750"
             }`}>{userName}</span>
-            {isInvestor && (
+            {role === "INVESTOR" && (
               <span className="block text-[8px] text-[#F5C400] font-extrabold tracking-widest mt-0.5 uppercase">PLATINUM MEMBER</span>
+            )}
+            {role === "PROJECT_OWNER" && (
+              <span className="block text-[8px] text-[#F5C400] font-extrabold tracking-widest mt-0.5 uppercase">TOMADOR</span>
             )}
           </div>
         </div>

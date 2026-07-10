@@ -3,22 +3,9 @@
 import { prisma } from "./prisma";
 import { getSession } from "./auth";
 import { revalidatePath } from "next/cache";
+import { IMPORT_LOT_STATUS_ORDER as STATUS_ORDER, getImportLotProgress as getProgressPercentage } from "./import-lot-status";
 
 // ==================== ADMIN - IMPORT LOT MANAGEMENT ====================
-
-const STATUS_ORDER = [
-  "PEDIDO_FEITO",
-  "TRANSITO",
-  "NACIONALIZANDO",
-  "DISPONIVEL",
-  "LIQUIDADO",
-] as const;
-
-function getProgressPercentage(status: string): number {
-  const index = STATUS_ORDER.indexOf(status as (typeof STATUS_ORDER)[number]);
-  if (index < 0) return 0;
-  return Math.round(((index + 1) / STATUS_ORDER.length) * 100);
-}
 
 export async function getImportLots() {
   const session = await getSession();

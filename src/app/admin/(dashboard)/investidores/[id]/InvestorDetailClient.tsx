@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   updateInvestor,
   resetInvestorPassword,
@@ -8,6 +9,7 @@ import {
   deleteInvestorDocument,
   getDocumentContent,
 } from "@/lib/actions-investors";
+import { lookupCep, lookupCnpj } from "@/lib/actions-lookup";
 import { formatBRL } from "@/lib/calculations";
 import { StatusBadge } from "@/components/StatusBadge";
 import { DocumentUpload } from "@/components/DocumentUpload";
@@ -20,17 +22,31 @@ import {
   Save,
   CheckCircle,
   AlertCircle,
+  Search,
+  MapPin,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 
 interface InvestorData {
   id: string;
   name: string;
   email: string;
+  personType?: string | null;
   cpfCnpj: string | null;
   phone: string | null;
   rg: string | null;
   address: string | null;
+  cep?: string | null;
+  street?: string | null;
+  addressNumber?: string | null;
+  complement?: string | null;
+  neighborhood?: string | null;
+  city?: string | null;
+  state?: string | null;
+  companyName?: string | null;
+  tradeName?: string | null;
+  stateRegistration?: string | null;
   profession: string | null;
   bankName: string | null;
   bankAgency: string | null;
@@ -67,6 +83,53 @@ export function InvestorDetailClient({ investor }: { investor: InvestorData }) {
     address: investor.address || "",
   });
 
+  const [personType, setPersonType] = useState(investor.personType || "PF");
+  const [companyName, setCompanyName] = useState(investor.companyName || "");
+  const [tradeName, setTradeName] = useState(investor.tradeName || "");
+  const [stateRegistration, setStateRegistration] = useState(investor.stateRegistration || "");
+  const [cep, setCep] = useState(investor.cep || "");
+  const [street, setStreet] = useState(investor.street || "");
+  const [addressNumber, setAddressNumber] = useState(investor.addressNumber || "");
+  const [complement, setComplement] = useState(investor.complement || "");
+  const [neighborhood, setNeighborhood] = useState(investor.neighborhood || "");
+  const [city, setCity] = useState(investor.city || "");
+  const [state, setState] = useState(investor.state || "");
+  const [lookingCep, setLookingCep] = useState(false);
+  const [lookingCnpj, setLookingCnpj] = useState(false);
+
+  async function handleLookupCep() {
+    setLookingCep(true);
+    const res = await lookupCep(cep);
+    setLookingCep(false);
+    if (res.error || !res.data) {
+      toast.error(res.error || "CEP não encontrado.");
+      return;
+    }
+    setStreet(res.data.street);
+    setNeighborhood(res.data.neighborhood);
+    setCity(res.data.city);
+    setState(res.data.state);
+  }
+
+  async function handleLookupCnpj() {
+    setLookingCnpj(true);
+    const res = await lookupCnpj(personalData.cpfCnpj);
+    setLookingCnpj(false);
+    if (res.error || !res.data) {
+      toast.error(res.error || "CNPJ não encontrado.");
+      return;
+    }
+    setCompanyName(res.data.companyName);
+    setTradeName(res.data.tradeName);
+    setCep(res.data.cep);
+    setStreet(res.data.street);
+    setAddressNumber(res.data.addressNumber);
+    setComplement(res.data.complement);
+    setNeighborhood(res.data.neighborhood);
+    setCity(res.data.city);
+    setState(res.data.state);
+  }
+
   const [bankData, setBankData] = useState({
     bankName: investor.bankName || "",
     bankAgency: investor.bankAgency || "",
@@ -85,6 +148,17 @@ export function InvestorDetailClient({ investor }: { investor: InvestorData }) {
       rg: personalData.rg || null,
       profession: personalData.profession || null,
       address: personalData.address || null,
+      personType,
+      cep: cep || null,
+      street: street || null,
+      addressNumber: addressNumber || null,
+      complement: complement || null,
+      neighborhood: neighborhood || null,
+      city: city || null,
+      state: state || null,
+      companyName: personType === "PJ" ? companyName || null : null,
+      tradeName: personType === "PJ" ? tradeName || null : null,
+      stateRegistration: personType === "PJ" ? stateRegistration || null : null,
     });
     if (result?.error) {
       setMessage({ type: "error", text: result.error });
@@ -224,13 +298,33 @@ export function InvestorDetailClient({ investor }: { investor: InvestorData }) {
               />
             </div>
             <div>
-              <label className={labelClass}>CPF/CNPJ</label>
-              <input
-                type="text"
-                value={personalData.cpfCnpj}
-                onChange={(e) => setPersonalData({ ...personalData, cpfCnpj: e.target.value })}
-                className={inputClass}
-              />
+              <label className={labelClass}>Tipo de Pessoa</label>
+              <select value={personType} onChange={(e) => setPersonType(e.target.value)} className={inputClass}>
+                <option value="PF">Pessoa Física</option>
+                <option value="PJ">Pessoa Jurídica</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelClass}>{personType === "PJ" ? "CNPJ" : "CPF"}</label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={personalData.cpfCnpj}
+                  onChange={(e) => setPersonalData({ ...personalData, cpfCnpj: e.target.value })}
+                  className={inputClass}
+                />
+                {personType === "PJ" && (
+                  <button
+                    type="button"
+                    onClick={handleLookupCnpj}
+                    disabled={lookingCnpj}
+                    title="Buscar dados da empresa pelo CNPJ"
+                    className="px-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-600 hover:bg-emerald-100 transition-colors disabled:opacity-40 shrink-0"
+                  >
+                    {lookingCnpj ? "..." : <Search size={14} />}
+                  </button>
+                )}
+              </div>
             </div>
             <div>
               <label className={labelClass}>RG</label>
@@ -250,16 +344,77 @@ export function InvestorDetailClient({ investor }: { investor: InvestorData }) {
                 className={inputClass}
               />
             </div>
-            <div className="md:col-span-3">
-              <label className={labelClass}>Endereco</label>
-              <input
-                type="text"
-                value={personalData.address}
-                onChange={(e) => setPersonalData({ ...personalData, address: e.target.value })}
-                className={inputClass}
-              />
+          </div>
+
+          {personType === "PJ" && (
+            <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg space-y-3">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                <Building2 size={13} /> Dados da Empresa
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="md:col-span-2">
+                  <label className={labelClass}>Razão Social</label>
+                  <input type="text" value={companyName} onChange={(e) => setCompanyName(e.target.value)} className={inputClass} />
+                </div>
+                <div>
+                  <label className={labelClass}>Nome Fantasia</label>
+                  <input type="text" value={tradeName} onChange={(e) => setTradeName(e.target.value)} className={inputClass} />
+                </div>
+                <div className="md:col-span-3">
+                  <label className={labelClass}>Inscrição Estadual</label>
+                  <input type="text" value={stateRegistration} onChange={(e) => setStateRegistration(e.target.value)} className={inputClass} placeholder="ISENTO se não houver" />
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 uppercase tracking-wider">
+              <MapPin size={13} /> Endereço
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className={labelClass}>CEP</label>
+                <div className="flex gap-2">
+                  <input type="text" value={cep} onChange={(e) => setCep(e.target.value)} className={inputClass} />
+                  <button
+                    type="button"
+                    onClick={handleLookupCep}
+                    disabled={lookingCep}
+                    title="Buscar endereço pelo CEP"
+                    className="px-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-600 hover:bg-emerald-100 transition-colors disabled:opacity-40 shrink-0"
+                  >
+                    {lookingCep ? "..." : <Search size={14} />}
+                  </button>
+                </div>
+              </div>
+              <div className="md:col-span-2">
+                <label className={labelClass}>Rua / Logradouro</label>
+                <input type="text" value={street} onChange={(e) => setStreet(e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Número</label>
+                <input type="text" value={addressNumber} onChange={(e) => setAddressNumber(e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Complemento</label>
+                <input type="text" value={complement} onChange={(e) => setComplement(e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Bairro</label>
+                <input type="text" value={neighborhood} onChange={(e) => setNeighborhood(e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Cidade</label>
+                <input type="text" value={city} onChange={(e) => setCity(e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>UF</label>
+                <input type="text" maxLength={2} value={state} onChange={(e) => setState(e.target.value.toUpperCase())} className={`${inputClass} uppercase`} />
+              </div>
             </div>
           </div>
+
           <div className="flex justify-end">
             <button
               onClick={handleSavePersonal}
@@ -375,7 +530,13 @@ export function InvestorDetailClient({ investor }: { investor: InvestorData }) {
                   {investor.investments.map((inv: any) => (
                     <tr key={inv.id} className="border-b border-gray-50 hover:bg-gray-50">
                       <td className="py-2 px-3 font-medium text-gray-700">
-                        {inv.operation?.project?.name || "-"}
+                        {inv.operation?.project?.id ? (
+                          <Link href={`/admin/projetos/${inv.operation.project.id}`} className="hover:underline hover:text-emerald-600">
+                            {inv.operation.project.name}
+                          </Link>
+                        ) : (
+                          inv.operation?.project?.name || "-"
+                        )}
                       </td>
                       <td className="py-2 px-3 text-gray-600">
                         {inv.operation?.operationCode || "-"}
