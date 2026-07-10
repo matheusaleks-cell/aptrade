@@ -88,7 +88,14 @@ export async function getInvestorDetail(id: string) {
       investments: {
         include: {
           operation: {
-            include: { project: true },
+            include: { 
+              project: true,
+              importLots: { orderBy: { createdAt: "asc" } },
+              cycles: {
+                orderBy: { cycleNumber: "asc" },
+                include: { sales: { orderBy: { saleDate: "desc" } } },
+              },
+            },
           },
         },
         orderBy: { createdAt: "desc" },

@@ -435,7 +435,16 @@ export async function getProjectOwnerDetail(id: string) {
     include: {
       ownedProjects: {
         include: {
-          operations: { orderBy: { createdAt: "desc" } },
+          operations: { 
+            orderBy: { createdAt: "desc" },
+            include: {
+              importLots: { orderBy: { createdAt: "asc" } },
+              cycles: {
+                orderBy: { cycleNumber: "asc" },
+                include: { sales: { orderBy: { saleDate: "desc" } } },
+              },
+            }
+          },
         },
       },
       documents: { orderBy: { createdAt: "desc" } },

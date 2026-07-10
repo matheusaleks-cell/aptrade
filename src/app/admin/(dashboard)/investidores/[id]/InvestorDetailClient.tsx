@@ -13,6 +13,7 @@ import { lookupCep, lookupCnpj } from "@/lib/actions-lookup";
 import { formatBRL } from "@/lib/calculations";
 import { StatusBadge } from "@/components/StatusBadge";
 import { DocumentUpload } from "@/components/DocumentUpload";
+import { CargoPipeline } from "@/components/CargoPipeline";
 import {
   User,
   Building2,
@@ -24,6 +25,8 @@ import {
   AlertCircle,
   Search,
   MapPin,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -72,6 +75,16 @@ export function InvestorDetailClient({ investor }: { investor: InvestorData }) {
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [newPassword, setNewPassword] = useState("");
   const [resetLoading, setResetLoading] = useState(false);
+  const [expandedInvIds, setExpandedInvIds] = useState<Set<string>>(new Set());
+
+  function toggleInv(id: string) {
+    setExpandedInvIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   const [personalData, setPersonalData] = useState({
     name: investor.name || "",
@@ -509,51 +522,121 @@ export function InvestorDetailClient({ investor }: { investor: InvestorData }) {
       )}
 
       {activeTab === "projects" && (
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-6 space-y-4">
+          <h3 className="text-sm font-semibold text-gray-700 mb-2">
+            Projetos e Operações Vinculadas
+          </h3>
           {investor.investments.length === 0 ? (
             <p className="text-sm text-gray-400 py-4 text-center">
               Nenhum investimento encontrado.
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-gray-200">
-                    <th className="text-left py-2 px-3 font-medium text-gray-500">Projeto</th>
-                    <th className="text-left py-2 px-3 font-medium text-gray-500">Operacao</th>
-                    <th className="text-center py-2 px-3 font-medium text-gray-500">Status</th>
-                    <th className="text-right py-2 px-3 font-medium text-gray-500">Aporte</th>
-                    <th className="text-right py-2 px-3 font-medium text-gray-500">Retorno Liq.</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {investor.investments.map((inv: any) => (
-                    <tr key={inv.id} className="border-b border-gray-50 hover:bg-gray-50">
-                      <td className="py-2 px-3 font-medium text-gray-700">
-                        {inv.operation?.project?.id ? (
-                          <Link href={`/admin/projetos/${inv.operation.project.id}`} className="hover:underline hover:text-emerald-600">
-                            {inv.operation.project.name}
-                          </Link>
-                        ) : (
-                          inv.operation?.project?.name || "-"
+            <div className="space-y-4">
+              {investor.investments.map((inv: any) => {
+                const isExpanded = expandedInvIds.has(inv.id);
+                return (
+                  <div
+                    key={inv.id}
+                    className="border border-gray-200 rounded-xl p-4 space-y-3 transition-all"
+                  >
+                    {/* Cabeçalho do Card */}
+                    <div className="flex items-center justify-between border-b border-gray-150 pb-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-bold text-gray-800 truncate text-sm">
+                            {inv.operation?.project?.name || "—"}
+                          </h4>
+                          <span className="text-xs font-mono text-gray-450 bg-gray-100 px-1.5 py-0.5 rounded">
+                            {inv.operation?.operationCode || "—"}
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-455 mt-0.5">
+                          NCM: {inv.operation?.project?.productCategory || "—"}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-4 shrink-0 text-xs">
+                        <div className="text-right">
+                          <span className="block text-[10px] text-gray-400 uppercase tracking-widest font-semibold">Aporte</span>
+                          <span className="font-bold text-gray-800">{formatBRL(inv.amount)}</span>
+                        </div>
+                        {inv.netReturn != null && (
+                          <div className="text-right">
+                            <span className="block text-[10px] text-gray-400 uppercase tracking-widest font-semibold">Retorno Líq.</span>
+                            <span className="font-bold text-emerald-600">{formatBRL(inv.netReturn)}</span>
+                          </div>
                         )}
-                      </td>
-                      <td className="py-2 px-3 text-gray-600">
-                        {inv.operation?.operationCode || "-"}
-                      </td>
-                      <td className="py-2 px-3 text-center">
                         <StatusBadge status={inv.status} />
-                      </td>
-                      <td className="py-2 px-3 text-right font-medium">
-                        {formatBRL(inv.amount)}
-                      </td>
-                      <td className="py-2 px-3 text-right font-medium text-emerald-600">
-                        {inv.netReturn != null ? formatBRL(inv.netReturn) : "-"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                        <button
+                          type="button"
+                          onClick={() => toggleInv(inv.id)}
+                          className="p-1 hover:bg-gray-100 rounded-lg text-gray-450"
+                        >
+                          {isExpanded ? <ChevronDown size={16} className="rotate-180 transition-transform" /> : <ChevronDown size={16} className="transition-transform" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Detalhes Colapsáveis */}
+                    {isExpanded && (
+                      <div className="pt-2 space-y-4 text-xs animate-fade-in">
+                        {/* Acompanhamento Logístico */}
+                        <div className="bg-gray-50 p-4 rounded-xl border border-gray-100 space-y-3">
+                          <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">
+                            Timeline Logística (Track & Trace)
+                          </p>
+                          {inv.operation?.importLots && inv.operation.importLots.length > 0 ? (
+                            <CargoPipeline lots={inv.operation.importLots} />
+                          ) : (
+                            <p className="text-gray-400 italic">Nenhum lote logístico associado a esta operação.</p>
+                          )}
+                        </div>
+
+                        {/* Ciclos de Venda */}
+                        <div className="bg-gray-50 p-4 rounded-xl border border-gray-100 space-y-3">
+                          <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">
+                            Ciclos de Vendas e Pagamentos
+                          </p>
+                          {inv.operation?.cycles && inv.operation.cycles.length > 0 ? (
+                            <div className="space-y-3">
+                              {inv.operation.cycles.map((cycle: any) => (
+                                <div key={cycle.id} className="bg-white p-3 rounded-lg border border-gray-150">
+                                  <div className="flex items-center justify-between border-b border-gray-100 pb-1.5 mb-2 font-bold text-gray-700">
+                                    <span>Ciclo {cycle.cycleNumber}</span>
+                                    <span className={cycle.status === "COMPLETED" ? "text-emerald-600" : "text-amber-600"}>
+                                      {cycle.status === "COMPLETED" ? "Finalizado" : "Ativo"}
+                                    </span>
+                                  </div>
+                                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                                    <div>
+                                      <span className="text-[9px] text-gray-400 uppercase font-semibold">Faturamento Bruto</span>
+                                      <span className="block font-bold text-gray-800">{formatBRL(cycle.grossRevenue)}</span>
+                                    </div>
+                                    <div>
+                                      <span className="text-[9px] text-gray-400 uppercase font-semibold">Fatia do Investidor</span>
+                                      <span className="block font-bold text-emerald-600">{formatBRL(cycle.investorShare)}</span>
+                                    </div>
+                                    <div>
+                                      <span className="text-[9px] text-gray-400 uppercase font-semibold">Fatia do Tomador</span>
+                                      <span className="block font-bold text-gray-850">{formatBRL(cycle.companyShare)}</span>
+                                    </div>
+                                    <div>
+                                      <span className="text-[9px] text-gray-400 uppercase font-semibold">Carryover</span>
+                                      <span className="block font-bold text-gray-800">{formatBRL(cycle.carryover)}</span>
+                                    </div>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-gray-400 italic">Nenhum ciclo registrado para esta operação.</p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

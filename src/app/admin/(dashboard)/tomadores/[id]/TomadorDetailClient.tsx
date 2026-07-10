@@ -13,6 +13,7 @@ import { lookupCep, lookupCnpj } from "@/lib/actions-lookup";
 import { formatBRL } from "@/lib/calculations";
 import { StatusBadge } from "@/components/StatusBadge";
 import { DocumentUpload } from "@/components/DocumentUpload";
+import { CargoPipeline } from "@/components/CargoPipeline";
 import {
   User,
   Building2,
@@ -24,6 +25,8 @@ import {
   AlertCircle,
   Search,
   MapPin,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -87,6 +90,16 @@ export function TomadorDetailClient({ owner }: { owner: TomadorData }) {
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [newPassword, setNewPassword] = useState("");
   const [resetLoading, setResetLoading] = useState(false);
+  const [expandedOps, setExpandedOps] = useState<Set<string>>(new Set());
+
+  function toggleOp(id: string) {
+    setExpandedOps((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   const [personalData, setPersonalData] = useState({
     name: owner.name || "",
@@ -686,27 +699,97 @@ export function TomadorDetailClient({ owner }: { owner: TomadorData }) {
                     </div>
 
                     <div className="space-y-2">
-                      <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">
+                      <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">
                         Operações
                       </p>
                       {project.operations.length === 0 ? (
-                        <p className="text-xs text-gray-405">Nenhuma operação ativa.</p>
+                        <p className="text-xs text-gray-450 italic">Nenhuma operação ativa.</p>
                       ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
-                          {project.operations.map((op) => (
-                            <div
-                              key={op.id}
-                              className="flex items-center justify-between bg-gray-50 p-2 rounded-lg border border-gray-100"
-                            >
-                              <div>
-                                <span className="font-semibold text-gray-700">{op.operationCode}</span>
-                                <span className="block text-[10px] text-gray-400">
-                                  Captado: {formatBRL(op.fundedAmount)} / {formatBRL(op.totalAmount)}
-                                </span>
+                        <div className="space-y-3">
+                          {project.operations.map((op: any) => {
+                            const isExpanded = expandedOps.has(op.id);
+                            return (
+                              <div
+                                key={op.id}
+                                className="border border-gray-150 rounded-lg bg-gray-50 overflow-hidden"
+                              >
+                                {/* Cabeçalho da Operação */}
+                                <div
+                                  onClick={() => toggleOp(op.id)}
+                                  className="flex items-center justify-between p-3 cursor-pointer hover:bg-gray-100 transition-colors select-none text-xs"
+                                >
+                                  <div>
+                                    <span className="font-bold text-gray-800 text-sm font-mono">{op.operationCode}</span>
+                                    <span className="block text-[10px] text-gray-400 mt-0.5">
+                                      Captação: {formatBRL(op.fundedAmount)} / {formatBRL(op.totalAmount)}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-3">
+                                    <StatusBadge status={op.status} />
+                                    {isExpanded ? <ChevronDown size={14} className="rotate-180 transition-transform" /> : <ChevronDown size={14} className="transition-transform" />}
+                                  </div>
+                                </div>
+
+                                {/* Conteúdo Expandido */}
+                                {isExpanded && (
+                                  <div className="p-3 border-t border-gray-150 bg-white space-y-4 text-xs">
+                                    {/* Timeline Logística */}
+                                    <div className="bg-gray-50 p-3 rounded-lg border border-gray-100 space-y-2">
+                                      <p className="font-bold text-gray-500 uppercase tracking-wider text-[10px]">
+                                        Acompanhamento Logístico (Track & Trace)
+                                      </p>
+                                      {op.importLots && op.importLots.length > 0 ? (
+                                        <CargoPipeline lots={op.importLots} />
+                                      ) : (
+                                        <p className="text-gray-450 italic">Nenhum lote logístico registrado.</p>
+                                      )}
+                                    </div>
+
+                                    {/* Ciclos de Venda */}
+                                    <div className="bg-gray-50 p-3 rounded-lg border border-gray-100 space-y-2">
+                                      <p className="font-bold text-gray-500 uppercase tracking-wider text-[10px]">
+                                        Ciclos de Venda e Margens
+                                      </p>
+                                      {op.cycles && op.cycles.length > 0 ? (
+                                        <div className="space-y-2.5">
+                                          {op.cycles.map((cycle: any) => (
+                                            <div key={cycle.id} className="bg-white p-2.5 rounded border border-gray-150">
+                                              <div className="flex items-center justify-between border-b border-gray-100 pb-1 mb-2 font-bold text-gray-700">
+                                                <span>Ciclo {cycle.cycleNumber}</span>
+                                                <span className={cycle.status === "COMPLETED" ? "text-emerald-600" : "text-amber-600"}>
+                                                  {cycle.status === "COMPLETED" ? "Finalizado" : "Ativo"}
+                                                </span>
+                                              </div>
+                                              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                                                <div>
+                                                  <span className="text-[9px] text-gray-400 uppercase font-semibold">Fat. Bruto</span>
+                                                  <span className="block font-bold text-gray-800">{formatBRL(cycle.grossRevenue)}</span>
+                                                </div>
+                                                <div>
+                                                  <span className="text-[9px] text-gray-400 uppercase font-semibold">Cota Tomador</span>
+                                                  <span className="block font-bold text-[#DF9A00]">{formatBRL(cycle.companyShare)}</span>
+                                                </div>
+                                                <div>
+                                                  <span className="text-[9px] text-gray-400 uppercase font-semibold">Cota Investidor</span>
+                                                  <span className="block font-bold text-gray-800">{formatBRL(cycle.investorShare)}</span>
+                                                </div>
+                                                <div>
+                                                  <span className="text-[9px] text-gray-400 uppercase font-semibold">Carryover</span>
+                                                  <span className="block font-bold text-gray-800">{formatBRL(cycle.carryover)}</span>
+                                                </div>
+                                              </div>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      ) : (
+                                        <p className="text-gray-455 italic">Nenhum ciclo financeiro registrado.</p>
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
                               </div>
-                              <StatusBadge status={op.status} />
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       )}
                     </div>
