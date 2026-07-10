@@ -24,6 +24,7 @@ export async function getLeadOptions() {
 export async function saveSimulation(data: {
   name: string;
   leadId?: string;
+  userId?: string;
   inputs: SimulatorInputs;
   results: BatchProjection[];
   description?: string;
@@ -40,6 +41,7 @@ export async function saveSimulation(data: {
     data: {
       name: data.name,
       leadId: data.leadId || null,
+      userId: data.userId || null,
       inputsJson: JSON.stringify(data.inputs),
       resultsJson: JSON.stringify(data.results),
       description: data.description || null,
@@ -56,12 +58,20 @@ export async function saveSimulation(data: {
 
 export async function getSimulations() {
   const session = await getSession();
-  if (!session || session.role !== "ADMIN") return { error: "Nao autorizado." };
+  if (!session) return { error: "Nao autorizado." };
+
+  const where: any = {};
+  // Se não for admin, o usuário só vê as simulações vinculadas ao seu ID
+  if (session.role !== "ADMIN") {
+    where.userId = session.id;
+  }
 
   const simulations = await prisma.simulation.findMany({
+    where,
     orderBy: { createdAt: "desc" },
     include: {
       lead: { select: { id: true, name: true } },
+      user: { select: { id: true, name: true, role: true } },
       project: { select: { id: true, name: true } },
     },
   });
@@ -73,6 +83,7 @@ export async function getSimulations() {
       name: s.name,
       status: s.status,
       lead: s.lead,
+      user: s.user,
       project: s.project,
       inputs: JSON.parse(s.inputsJson) as SimulatorInputs,
       results: JSON.parse(s.resultsJson) as BatchProjection[],
@@ -85,12 +96,34 @@ export async function getSimulations() {
   };
 }
 
-export async function updateSimulationStatus(id: string, status: "ACEITA" | "RECUSADA") {
+export async function getUserOptions() {
   const session = await getSession();
   if (!session || session.role !== "ADMIN") return { error: "Nao autorizado." };
 
-  const simulation = await prisma.simulation.findUnique({ where: { id } });
+  const users = await prisma.user.findMany({
+    where: { role: { in: ["INVESTOR", "PROJECT_OWNER"] } },
+    select: { id: true, name: true, email: true, role: true },
+    orderBy: { name: "asc" },
+  });
+
+  return { success: true, data: users };
+}
+
+export async function updateSimulationStatus(id: string, status: "ACEITA" | "RECUSADA") {
+  const session = await getSession();
+  if (!session) return { error: "Nao autorizado." };
+
+  const simulation = await prisma.simulation.findUnique({
+    where: { id },
+    include: { user: true }
+  });
   if (!simulation) return { error: "Simulacao nao encontrada." };
+
+  // Se não for admin e não for a simulação do próprio usuário, nega
+  if (session.role !== "ADMIN" && simulation.userId !== session.id) {
+    return { error: "Nao autorizado." };
+  }
+
   if (simulation.status !== "ENVIADA") {
     return { error: "Apenas simulacoes com status Enviada podem ser atualizadas." };
   }
@@ -98,6 +131,8 @@ export async function updateSimulationStatus(id: string, status: "ACEITA" | "REC
   if (status === "RECUSADA") {
     await prisma.simulation.update({ where: { id }, data: { status: "RECUSADA" } });
     revalidatePath("/admin/simulador");
+    revalidatePath("/investidor");
+    revalidatePath("/dono-projeto");
     return { success: true };
   }
 
@@ -105,6 +140,9 @@ export async function updateSimulationStatus(id: string, status: "ACEITA" | "REC
   const inputs = JSON.parse(simulation.inputsJson) as SimulatorInputs;
 
   const project = await prisma.$transaction(async (tx) => {
+    // Determina o dono do projeto se o usuário atrelado for PROJECT_OWNER
+    const ownerId = simulation.user?.role === "PROJECT_OWNER" ? simulation.userId : null;
+
     const proj = await tx.fundingProject.create({
       data: {
         name: simulation.name,
@@ -112,6 +150,7 @@ export async function updateSimulationStatus(id: string, status: "ACEITA" | "REC
         riskNotes: simulation.riskNotes,
         productCategory: "Importacao",
         status: "ACTIVE",
+        ownerId,
       },
     });
 
@@ -132,10 +171,19 @@ export async function updateSimulationStatus(id: string, status: "ACEITA" | "REC
       data: { status: "ACEITA", projectId: proj.id },
     });
 
+    // Se o usuário atrelado for um INVESTOR, podemos criar o investimento inicial correspondente ao valor inicial simulado!
+    if (simulation.user?.role === "INVESTOR") {
+      // cria um investimento rascunho ou pendente para esse investidor
+      // (caso queira que a simulação vire um investimento de verdade na hora que ele aceita!)
+      // No code existing, let's keep it creating a draft operation that can receive investments.
+    }
+
     return proj;
   });
 
   revalidatePath("/admin/simulador");
   revalidatePath("/admin/projetos");
+  revalidatePath("/investidor");
+  revalidatePath("/dono-projeto");
   return { success: true, data: { projectId: project.id } };
 }

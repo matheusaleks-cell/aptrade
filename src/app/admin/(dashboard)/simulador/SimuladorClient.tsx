@@ -9,7 +9,7 @@ import { saveSimulation, updateSimulationStatus } from "@/lib/actions-simulation
 import { StatusBadge } from "@/components/StatusBadge";
 import { CurrencyInput } from "@/components/inputs/CurrencyInput";
 import { PercentInput } from "@/components/inputs/PercentInput";
-import { Calculator, Play, TrendingUp, Save, CheckCircle2, XCircle, FolderOpen } from "lucide-react";
+import { Calculator, Play, TrendingUp, Save, CheckCircle2, XCircle, FolderOpen, FileText } from "lucide-react";
 import {
   AreaChart,
   Area,
@@ -65,11 +65,19 @@ interface LeadOption {
   name: string;
 }
 
+interface UserOption {
+  id: string;
+  name: string;
+  role: string;
+  email: string;
+}
+
 interface SavedSimulation {
   id: string;
   name: string;
   status: string;
   lead: { id: string; name: string } | null;
+  user: { id: string; name: string; role: string } | null;
   project: { id: string; name: string } | null;
   inputs: SimulatorInputs;
   results: BatchProjection[];
@@ -79,15 +87,18 @@ interface SavedSimulation {
 export function SimuladorClient({
   leadOptions,
   savedSimulations,
+  userOptions,
 }: {
   leadOptions: LeadOption[];
   savedSimulations: SavedSimulation[];
+  userOptions: UserOption[];
 }) {
   const router = useRouter();
   const [inputs, setInputs] = useState<SimulatorInputs>(defaultInputs);
   const [results, setResults] = useState<BatchProjection[] | null>(null);
   const [simulationName, setSimulationName] = useState("");
   const [leadId, setLeadId] = useState("");
+  const [userId, setUserId] = useState("");
   const [description, setDescription] = useState("");
   const [riskNotes, setRiskNotes] = useState("");
   const [expectedMonths, setExpectedMonths] = useState(6);
@@ -104,6 +115,116 @@ export function SimuladorClient({
     setResults(projections);
   }
 
+  function handlePrint() {
+    if (!results) return;
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) return;
+    
+    const htmlContent = `
+      <html>
+        <head>
+          <title>APTRADE - Relatório de Simulação: ${simulationName || "Simulação"}</title>
+          <style>
+            body { font-family: sans-serif; padding: 40px; color: #333; }
+            h1 { color: #0f172a; margin-bottom: 5px; }
+            .header { border-bottom: 2px solid #F5C400; padding-bottom: 15px; margin-bottom: 25px; }
+            .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; margin-bottom: 30px; }
+            .card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 15px; background: #f8fafc; }
+            .card-title { font-weight: bold; font-size: 11px; text-transform: uppercase; color: #64748b; margin-bottom: 8px; }
+            .value { font-size: 18px; font-weight: bold; color: #0f172a; }
+            table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 12px; }
+            th { background-color: #f1f5f9; text-align: left; padding: 10px; font-weight: bold; border-bottom: 2px solid #cbd5e1; }
+            td { padding: 10px; border-bottom: 1px solid #e2e8f0; }
+            .text-right { text-align: right; }
+            .footer { margin-top: 40px; font-size: 10px; color: #94a3b8; text-align: center; border-top: 1px solid #e2e8f0; padding-top: 15px; }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <h1 style="margin: 0; color: #1e293b;">APTRADE</h1>
+            <p style="margin: 0; font-size: 14px; color: #64748b;">Relatório de Simulação - Escalamento de Lotes</p>
+          </div>
+          
+          <h2>${simulationName || "Simulação de Lotes"}</h2>
+          <div class="grid">
+            <div class="card">
+              <div class="card-title">Capital Inicial</div>
+              <div class="value">${formatBRL(inputs.initialCapital)}</div>
+            </div>
+            <div class="card">
+              <div class="card-title">Capital Final Projetado</div>
+              <div class="value">${formatBRL(totals?.capital ?? 0)}</div>
+            </div>
+            <div class="card">
+              <div class="card-title">Margem Total Projetada</div>
+              <div class="value">${formatBRL(totals?.netProfit ?? 0)}</div>
+            </div>
+            <div class="card">
+              <div class="card-title">Fatia Investidor Total</div>
+              <div class="value">${formatBRL(totals?.investorShare ?? 0)}</div>
+            </div>
+          </div>
+
+          <h3>Parâmetros Simulados</h3>
+          <div class="grid" style="grid-template-columns: repeat(4, 1fr); font-size: 12px; gap: 10px;">
+            ${inputFields.map(f => `
+              <div>
+                <strong style="color: #64748b;">${f.label}:</strong><br/>
+                ${f.kind === "currency-brl" ? formatBRL(inputs[f.key] as number) : inputs[f.key]}
+              </div>
+            `).join("")}
+          </div>
+
+          <h3>Projeção de Lotes</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Lote</th>
+                <th class="text-right">Qtd Máx</th>
+                <th class="text-right">Capital Inicial</th>
+                <th class="text-right">Custo Importação</th>
+                <th class="text-right">Faturamento Bruto</th>
+                <th class="text-right">Lucro Líquido</th>
+                <th class="text-right">Split Investidor</th>
+                <th class="text-right">Split Tomador</th>
+                <th class="text-right">Próximo Capital</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${results?.map(r => `
+                <tr>
+                  <td>Lote ${r.batch}</td>
+                  <td class="text-right">${r.maxUnits} un</td>
+                  <td class="text-right">${formatBRL(r.capital)}</td>
+                  <td class="text-right">${formatBRL(r.totalImportCost)}</td>
+                  <td class="text-right">${formatBRL(r.grossRevenue)}</td>
+                  <td class="text-right">${formatBRL(r.netProfit)}</td>
+                  <td class="text-right">${formatBRL(r.investorShare)}</td>
+                  <td class="text-right">${formatBRL(r.companyShare)}</td>
+                  <td class="text-right">${formatBRL(r.nextCapital)}</td>
+                </tr>
+              `).join("") || ""}
+            </tbody>
+          </table>
+          
+          <div class="footer">
+            Relatório gerado em ${new Date().toLocaleDateString("pt-BR")} às ${new Date().toLocaleTimeString("pt-BR")} · APTRADE Importação S.A.
+          </div>
+          
+          <script>
+            window.onload = function() {
+              window.print();
+              setTimeout(function() { window.close(); }, 500);
+            };
+          </script>
+        </body>
+      </html>
+    `;
+    
+    printWindow.document.write(htmlContent);
+    printWindow.document.close();
+  }
+
   async function handleSave() {
     if (!results) return;
     if (!simulationName.trim()) {
@@ -114,6 +235,7 @@ export function SimuladorClient({
     const res = await saveSimulation({
       name: simulationName.trim(),
       leadId: leadId || undefined,
+      userId: userId || undefined,
       inputs,
       results,
       description: description.trim() || undefined,
@@ -125,9 +247,10 @@ export function SimuladorClient({
     if (res?.error) {
       toast.error(res.error);
     } else {
-      toast.success("Simulacao registrada. Aguarde o retorno do cliente.");
+      toast.success("Simulacao registrada e associada com sucesso!");
       setSimulationName("");
       setLeadId("");
+      setUserId("");
       setDescription("");
       setRiskNotes("");
       setExpectedMonths(6);
@@ -227,7 +350,17 @@ export function SimuladorClient({
             </div>
           ))}
         </div>
-        <div className="flex justify-end mt-4">
+        <div className="flex justify-end gap-3 mt-4">
+          {results && (
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="flex items-center gap-2 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-750 rounded-lg text-sm font-medium transition-colors"
+            >
+              <FileText size={14} />
+              Gerar PDF / Imprimir
+            </button>
+          )}
           <button
             onClick={handleSimulate}
             className="flex items-center gap-2 px-6 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-medium hover:bg-emerald-700 transition-colors"
@@ -338,7 +471,7 @@ export function SimuladorClient({
             <Save size={18} className="text-gray-500" />
             <h3 className="text-sm font-semibold text-gray-700">Registrar Simulacao para o Cliente</h3>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
             <div className="sm:col-span-1">
               <label className={labelClass}>Nome da Simulacao</label>
               <input
@@ -350,12 +483,23 @@ export function SimuladorClient({
               />
             </div>
             <div className="sm:col-span-1">
-              <label className={labelClass}>Lead / Cliente (opcional)</label>
-              <select value={leadId} onChange={(e) => setLeadId(e.target.value)} className={inputClass}>
+              <label className={labelClass}>Lead / CRM (opcional)</label>
+              <select value={leadId} onChange={(e) => { setLeadId(e.target.value); if (e.target.value) setUserId(""); }} className={inputClass}>
                 <option value="">Nenhum</option>
                 {leadOptions.map((lead) => (
                   <option key={lead.id} value={lead.id}>
                     {lead.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="sm:col-span-1">
+              <label className={labelClass}>Ou Usuário Cadastrado</label>
+              <select value={userId} onChange={(e) => { setUserId(e.target.value); if (e.target.value) setLeadId(""); }} className={inputClass}>
+                <option value="">Nenhum</option>
+                {userOptions.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name} ({u.role === "INVESTOR" ? "Investidor" : "Tomador"})
                   </option>
                 ))}
               </select>
@@ -428,7 +572,7 @@ export function SimuladorClient({
               <thead>
                 <tr className="border-b border-gray-200">
                   <th className="text-left py-2 px-3 font-medium text-gray-500">Nome</th>
-                  <th className="text-left py-2 px-3 font-medium text-gray-500">Lead</th>
+                  <th className="text-left py-2 px-3 font-medium text-gray-500">Destinatário</th>
                   <th className="text-center py-2 px-3 font-medium text-gray-500">Status</th>
                   <th className="text-left py-2 px-3 font-medium text-gray-500">Projeto</th>
                   <th className="text-right py-2 px-3 font-medium text-gray-500">Acoes</th>
@@ -438,7 +582,17 @@ export function SimuladorClient({
                 {savedSimulations.map((sim) => (
                   <tr key={sim.id} className="border-b border-gray-50 hover:bg-gray-50">
                     <td className="py-2 px-3 font-medium text-gray-700">{sim.name}</td>
-                    <td className="py-2 px-3 text-gray-600">{sim.lead?.name || "—"}</td>
+                    <td className="py-2 px-3 text-gray-600">
+                      {sim.lead?.name ? (
+                        <span className="text-gray-600">CRM: {sim.lead.name}</span>
+                      ) : sim.user?.name ? (
+                        <span className="text-[#DF9A00] font-semibold">
+                          {sim.user.role === "INVESTOR" ? "Investidor" : "Tomador"}: {sim.user.name}
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
                     <td className="py-2 px-3 text-center">
                       <StatusBadge status={sim.status} />
                     </td>

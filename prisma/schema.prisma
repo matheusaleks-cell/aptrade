@@ -51,6 +51,7 @@ model User {
   withdrawals   WithdrawalRequest[]
   notifications Notification[]
   ownedProjects FundingProject[] @relation("ProjectOwner")
+  simulations   Simulation[]     @relation("UserSimulations")
 
   @@map("users")
 }
@@ -430,6 +431,8 @@ model Simulation {
   status         String   @default("ENVIADA")
   projectId      String?
   project        FundingProject? @relation(fields: [projectId], references: [id])
+  userId         String?
+  user           User?           @relation("UserSimulations", fields: [userId], references: [id])
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
