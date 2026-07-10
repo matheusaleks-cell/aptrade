@@ -23,6 +23,7 @@ import { PasswordForm } from "@/components/PasswordForm";
 import { updateInvestorSuitability, updateInvestorQualifiedStatus, updateMyProfile } from "@/lib/actions";
 import { lookupCep, lookupCnpj } from "@/lib/actions-lookup";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { BRAZILIAN_BANKS } from "@/lib/banks";
 import { MapPin, Search, Building2 } from "lucide-react";
 
 import { toast } from "sonner";
@@ -614,7 +615,18 @@ export function ProfileContainer({ profile }: ProfileContainerProps) {
                         </div>
                         <div>
                           <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Banco</label>
-                          <input type="text" value={editBankName} onChange={(e) => setEditBankName(e.target.value)} placeholder="Nome do banco" className="w-full mt-1 px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-[#F5C400]/50" />
+                          <select
+                            value={editBankName}
+                            onChange={(e) => setEditBankName(e.target.value)}
+                            className="w-full mt-1 px-3 py-2 bg-[#0c1322] border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-[#F5C400]/50"
+                          >
+                            <option value="">Selecione um banco</option>
+                            {BRAZILIAN_BANKS.map((b) => (
+                              <option key={b.code} value={b.name}>
+                                {b.name}
+                              </option>
+                            ))}
+                          </select>
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                           <div>

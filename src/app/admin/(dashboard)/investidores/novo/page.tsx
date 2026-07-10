@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, UserPlus, CheckCircle, AlertCircle, Search, Building2, MapPin } from "lucide-react";
+import { BRAZILIAN_BANKS } from "@/lib/banks";
 
 export default function NovoInvestidorPage() {
   const router = useRouter();
@@ -111,7 +112,7 @@ export default function NovoInvestidorPage() {
       setVal("phone", "(11) 98765-4321");
       setVal("rg", "12.345.678-9");
       setVal("profession", "Empresário");
-      setVal("bankName", "Banco Itaú");
+      setVal("bankName", "341 - Itaú Unibanco S.A.");
       setVal("bankAgency", "0123");
       setVal("bankAccount", "98765-4");
       setVal("pixKey", `teste.investidor.${rand}@aptrade.com.br`);
@@ -375,13 +376,19 @@ export default function NovoInvestidorPage() {
               <label htmlFor="bankName" className={labelClass}>
                 Banco
               </label>
-              <input
+              <select
                 id="bankName"
                 name="bankName"
-                type="text"
                 className={inputClass}
-                placeholder="Nome do banco"
-              />
+                defaultValue=""
+              >
+                <option value="" disabled>Selecione um banco</option>
+                {BRAZILIAN_BANKS.map((b) => (
+                  <option key={b.code} value={b.name}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label htmlFor="bankAgency" className={labelClass}>

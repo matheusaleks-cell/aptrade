@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, UserPlus, CheckCircle, AlertCircle, Search, Building2, MapPin } from "lucide-react";
+import { BRAZILIAN_BANKS } from "@/lib/banks";
 
 export default function NovoTomadorPage() {
   const router = useRouter();
@@ -109,7 +110,7 @@ export default function NovoTomadorPage() {
       setVal("email", `teste.tomador.${rand}@aptrade.com.br`);
       setVal("password", "teste123");
       setVal("phone", "(11) 99999-8888");
-      setVal("bankName", "Banco Bradesco");
+      setVal("bankName", "237 - Banco Bradesco S.A.");
       setVal("bankAgency", "4321");
       setVal("bankAccount", "12345-6");
       setVal("pixKey", `teste.tomador.${rand}@aptrade.com.br`);
@@ -347,13 +348,19 @@ export default function NovoTomadorPage() {
               <label htmlFor="bankName" className={labelClass}>
                 Banco
               </label>
-              <input
+              <select
                 id="bankName"
                 name="bankName"
-                type="text"
                 className={inputClass}
-                placeholder="Nome do banco"
-              />
+                defaultValue=""
+              >
+                <option value="" disabled>Selecione um banco</option>
+                {BRAZILIAN_BANKS.map((b) => (
+                  <option key={b.code} value={b.name}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label htmlFor="bankAgency" className={labelClass}>

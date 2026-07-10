@@ -13,6 +13,7 @@ import { lookupCep, lookupCnpj } from "@/lib/actions-lookup";
 import { formatBRL } from "@/lib/calculations";
 import { StatusBadge } from "@/components/StatusBadge";
 import { DocumentUpload } from "@/components/DocumentUpload";
+import { BRAZILIAN_BANKS } from "@/lib/banks";
 import { CargoPipeline } from "@/components/CargoPipeline";
 import {
   User,
@@ -446,12 +447,18 @@ export function InvestorDetailClient({ investor }: { investor: InvestorData }) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className={labelClass}>Banco</label>
-              <input
-                type="text"
+              <select
                 value={bankData.bankName}
                 onChange={(e) => setBankData({ ...bankData, bankName: e.target.value })}
                 className={inputClass}
-              />
+              >
+                <option value="">Selecione um banco</option>
+                {BRAZILIAN_BANKS.map((b) => (
+                  <option key={b.code} value={b.name}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label className={labelClass}>Agencia</label>
