@@ -40,8 +40,20 @@ model User {
   suitabilityResult   String?
   suitabilityFilledAt DateTime?
   isQualifiedInvestor Boolean   @default(false)
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  // Privacidade e preferencias de app (estilo "central de privacidade" de banco)
+  hideBalances        Boolean   @default(false)
+  notifyOpportunities Boolean   @default(true)
+  notifyTransactions  Boolean   @default(true)
+  notifyDocuments     Boolean   @default(true)
+  deletionRequestedAt DateTime?
+  totpSecret          String?
+  totpEnabled         Boolean   @default(false)
+  recoveryCodes       String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
 
   kycDocuments KycDocument[]
   investments  Investment[]
@@ -51,9 +63,27 @@ model User {
   withdrawals   WithdrawalRequest[]
   notifications Notification[]
   ownedProjects FundingProject[] @relation("ProjectOwner")
-  simulations   Simulation[]     @relation("UserSimulations")
+  simulationsAsInvestor Simulation[] @relation("SimulationInvestor")
+  simulationsAsOwner    Simulation[] @relation("SimulationOwner")
+  sessions      Session[]
+  pushSubscriptions PushSubscription[]
+  paymentRequests    PaymentRequest[]
+  accessInviteTokens AccessInviteToken[]
+  postedTimelineEvents ProjectTimelineEvent[] @relation("TimelineEventAuthor")
 
   @@map("users")
+}
+
+model Session {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jti        String    @unique
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  revokedAt  DateTime?
+
+  @@map("sessions")
 }
 
 model KycDocument {
@@ -63,6 +93,8 @@ model KycDocument {
   docType    String
   frontPath  String
   backPath   String?
+  frontKey   String?
+  backKey    String?
   status     String   @default("PENDING")
   reviewNote String?
   createdAt  DateTime @default(now())
@@ -83,12 +115,17 @@ model FundingProject {
   riskNotes       String?
   ownerId         String?
   owner           User?    @relation("ProjectOwner", fields: [ownerId], references: [id])
+  ownerApproved   Boolean  @default(false)
+  riskLevel       String   @default("MEDIO")
+  ownerRating     String   @default("C")
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+
 
   operations FundingOperation[]
   documents  Document[]
   simulations Simulation[]
+  timelineEvents ProjectTimelineEvent[]
 
   @@map("funding_projects")
 }
@@ -115,6 +152,7 @@ model FundingOperation {
   cycles         OperationCycle[]
   importLots     ImportLot[]
   documents      Document[]
+  paymentRequests PaymentRequest[]
 
   @@map("funding_operations")
 }
@@ -156,10 +194,20 @@ model Investment {
   grossReturn      Float?
   irAmount         Float?
   netReturn        Float?
-  contractUrl      String?
-  contractSignedAt DateTime?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  contractUrl        String?
+  contractSignedAt   DateTime?
+  contractHash       String?
+  contractSignIp     String?
+  contractSignAgent  String?
+  withdrawalDeadline DateTime?
+  pixTxid            String?
+  // Preferencias de automacao do investidor para este investimento especifico
+  autoReinvest       Boolean  @default(false)
+  notifyTransit      Boolean  @default(true)
+  autoRedeem         Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
 
   @@map("investments")
 }
@@ -174,10 +222,13 @@ model OperationCycle {
   totalCost     Float    @default(0)
   investorShare Float    @default(0)
   companyShare  Float    @default(0)
-  carryover     Float    @default(0)
-  status        String   @default("PENDING")
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  carryover           Float    @default(0)
+  status              String   @default("PENDING")
+  appliedSalesTaxRate Float?
+  appliedOpExRate     Float?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
 
   sales CycleSale[]
 
@@ -195,6 +246,8 @@ model CycleSale {
   saleDate    DateTime
   customerId  String?
   customer    Customer? @relation(fields: [customerId], references: [id])
+  lotId       String?
+  lot         ImportLot? @relation(fields: [lotId], references: [id])
   createdAt   DateTime @default(now())
 
   @@map("cycle_sales")
@@ -202,17 +255,56 @@ model CycleSale {
 
 model SystemConfig {
   id            String   @id @default(cuid())
+  // Fiscal / tributario
   iiRate        Float    @default(0.18)
   pisRate       Float    @default(0.021)
   cofinsRate    Float    @default(0.0965)
   icmsRate      Float    @default(0.18)
   salesTaxRate  Float    @default(0.08)
   opExRate      Float    @default(0.15)
+  siscomexFixed Float    @default(154.23)
+  // Regulatorio (CVM)
   cvmLimit      Float    @default(20000)
+  // Empresa / identidade
+  companyName   String   @default("APTRADE Importação S.A.")
+  companyCnpj   String?
+  supportEmail  String?
+  supportPhone  String?
+  // Seguranca
+  sessionDurationDays Int @default(7)
+  maxLoginAttempts    Int @default(5)
+  lockoutMinutes      Int @default(15)
+  passwordMinLength   Int @default(6)
+  // Manutencao
+  maintenanceMode    Boolean @default(false)
+  maintenanceMessage String?
+  // Notificacoes proativas para o time administrativo
+  notifyAdminsOnNewWithdrawal    Boolean @default(true)
+  notifyAdminsOnPendingInvestment Boolean @default(true)
+  // Documentos exigidos por perfil (JSON stringificado de string[])
+  investorDocCategories String @default("[\"Contrato\",\"Comprovante\",\"Legal\",\"Fiscal\",\"Outros\"]")
+  ownerDocCategories     String @default("[\"Contrato Social\",\"Comprovante de Endereço\",\"Societário\",\"Outros\"]")
+  // Auditoria - quem salvou esta versao da configuracao
+  updatedByName  String?
+  updatedByEmail String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
   @@map("system_configs")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actorName  String
+  actorEmail String
+  action     String
+  entityType String
+  entityId   String?
+  details    String?
+  createdAt  DateTime @default(now())
+
+  @@map("audit_logs")
 }
 
 // ==================== NEW MODELS ====================
@@ -258,11 +350,14 @@ model ImportLot {
   status                String   @default("PEDIDO_FEITO")
   expectedMarginPct     Float?
   realizedMarginPct     Float?
+  contractedRate        Float?
   notes                 String?
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
+
   documents Document[]
+  cycleSales CycleSale[]
 
   @@map("import_lots")
 }
@@ -318,7 +413,9 @@ model Document {
   type          String   @default("PDF")
   category      String   @default("Legal")
   size          String?
-  base64Data    String
+  base64Data    String?
+  storageKey    String?
+  mimeType      String?
   projectId     String?
   project       FundingProject? @relation(fields: [projectId], references: [id], onDelete: Cascade)
   operationId   String?
@@ -333,6 +430,9 @@ model Document {
   realizedDate  DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+
+  paymentRequestProofs PaymentRequest[]      @relation("PaymentRequestProof")
+  timelineEvents       ProjectTimelineEvent[]
 
   @@map("documents")
 }
@@ -431,10 +531,73 @@ model Simulation {
   status         String   @default("ENVIADA")
   projectId      String?
   project        FundingProject? @relation(fields: [projectId], references: [id])
-  userId         String?
-  user           User?           @relation("UserSimulations", fields: [userId], references: [id])
+  investorId     String?
+  investor       User?    @relation("SimulationInvestor", fields: [investorId], references: [id])
+  investorStatus String?
+  ownerId        String?
+  owner          User?    @relation("SimulationOwner", fields: [ownerId], references: [id])
+  ownerStatus    String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   @@map("simulations")
+}
+
+model PaymentRequest {
+  id              String   @id @default(cuid())
+  operationId     String
+  operation       FundingOperation @relation(fields: [operationId], references: [id], onDelete: Cascade)
+  requestedForId  String
+  requestedFor    User     @relation(fields: [requestedForId], references: [id])
+  title           String
+  amount          Float
+  dueDate         DateTime?
+  status          String   @default("PENDING") // PENDING | PROOF_SUBMITTED | CONFIRMED | REJECTED | CANCELLED
+  proofDocumentId String?
+  proofDocument   Document? @relation("PaymentRequestProof", fields: [proofDocumentId], references: [id])
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("payment_requests")
+}
+
+model ProjectTimelineEvent {
+  id              String   @id @default(cuid())
+  projectId       String
+  project         FundingProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  type            String   // SIMULATION_ACCEPTED | PAYMENT_REQUESTED | PAYMENT_PROOF_SENT | PAYMENT_CONFIRMED | LOT_STATUS_CHANGED | ADMIN_UPDATE | DOCUMENT_ADDED
+  title           String
+  message         String?
+  documentId      String?
+  document        Document? @relation(fields: [documentId], references: [id])
+  createdByUserId String?
+  createdByUser   User?    @relation("TimelineEventAuthor", fields: [createdByUserId], references: [id])
+  createdAt       DateTime @default(now())
+
+  @@map("project_timeline_events")
+}
+
+model AccessInviteToken {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@map("access_invite_tokens")
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("push_subscriptions")
 }
