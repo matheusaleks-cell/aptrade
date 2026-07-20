@@ -1,6 +1,7 @@
 import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { PrismaLibSql } from "@prisma/adapter-libsql";
 import { PrismaClient } from "../src/generated/prisma/client.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,11 +9,56 @@ import { fileURLToPath } from "node:url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const dbPath = path.resolve(__dirname, "..", "dev.db");
-const adapter = new PrismaBetterSqlite3({ url: `file:${dbPath}` });
-const prisma = new PrismaClient({ adapter });
+function getPrismaClient() {
+  const tursoUrl = process.env.TURSO_DATABASE_URL;
+  const tursoToken = process.env.TURSO_AUTH_TOKEN;
+
+  if (tursoUrl && tursoToken) {
+    // Este script apaga TODOS os usuarios/projetos/operacoes/investimentos/ciclos/KYC
+    // antes de recriar dados fixos de demonstracao — nunca deve rodar contra o Turso
+    // (producao) sem confirmacao explicita, ja que TURSO_DATABASE_URL/TURSO_AUTH_TOKEN
+    // costumam estar no mesmo .env usado para desenvolvimento local.
+    const confirmed = process.argv.includes("--confirm-turso") || process.env.SEED_CONFIRM_TURSO === "1";
+    if (!confirmed) {
+      console.error(
+        "\n[seed] ABORTADO: TURSO_DATABASE_URL/TURSO_AUTH_TOKEN estao definidos no ambiente.\n" +
+          "Este script apagaria TODOS os dados de producao (usuarios, projetos, operacoes,\n" +
+          "investimentos, ciclos, KYC) antes de recriar dados fixos de demonstracao.\n\n" +
+          "Se voce realmente quer resetar o banco do Turso, rode de novo com:\n" +
+          "  npm run seed -- --confirm-turso\n" +
+          "ou defina SEED_CONFIRM_TURSO=1.\n\n" +
+          "Para popular o banco LOCAL de desenvolvimento, remova/comente TURSO_DATABASE_URL\n" +
+          "e TURSO_AUTH_TOKEN do seu .env antes de rodar `npm run seed`.\n"
+      );
+      process.exit(1);
+    }
+
+    console.log("[seed] Confirmado explicitamente — conectando no Turso remoto (producao)...");
+    const adapter = new PrismaLibSql({ url: tursoUrl, authToken: tursoToken });
+    return new PrismaClient({ adapter });
+  }
+
+  console.log("Iniciando client do Prisma com adaptador do SQLite local...");
+  const dbPath = path.resolve(__dirname, "..", "dev.db");
+  const adapter = new PrismaBetterSqlite3({ url: `file:${dbPath}` });
+  return new PrismaClient({ adapter });
+}
+
+const prisma = getPrismaClient();
 
 async function main() {
+  console.log("Limpando dados anteriores do banco...");
+  await prisma.cycleSale.deleteMany({});
+  await prisma.operationCycle.deleteMany({});
+  await prisma.investment.deleteMany({});
+  await prisma.importCostEntry.deleteMany({});
+  await prisma.fundingOperation.deleteMany({});
+  await prisma.kycDocument.deleteMany({});
+  await prisma.session.deleteMany({});
+  await prisma.fundingProject.deleteMany({});
+  await prisma.user.deleteMany({});
+  console.log("Banco limpo. Iniciando inserção dos dados de seed...");
+
   const adminPassword = await bcrypt.hash("admin123", 10);
   const investorPassword = await bcrypt.hash("123456", 10);
 

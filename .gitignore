@@ -50,3 +50,14 @@ next-env.d.ts
 
 .vercel
 .env*
+
+# Storage mock local (Fase 2 do PLANO_IMPLEMENTACAO_GRATUITO.md — substitui R2 quando as
+# credenciais nao estao configuradas em desenvolvimento; nunca deve ir para producao/commit)
+/.local-storage
+
+# Testes E2E (Fase 7.2) — banco descartavel e relatorios do Playwright
+/e2e.db
+/e2e.db-journal
+/test-results
+/playwright-report
+/blob-report
