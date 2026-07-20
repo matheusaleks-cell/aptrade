@@ -1,14 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { loginPortalUser } from "@/lib/actions";
+import { useRouter } from "next/navigation";
+import { loginPortalUser, completeLoginWithTotp } from "@/lib/actions";
 import Link from "next/link";
 import { Eye, EyeOff, Lock, Mail, ArrowRight } from "lucide-react";
 
 export default function LoginPage() {
+  const router = useRouter();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [requiresTotp, setRequiresTotp] = useState(false);
+  const [pendingToken, setPendingToken] = useState("");
+  const [totpCode, setTotpCode] = useState("");
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -23,6 +28,10 @@ export default function LoginPage() {
       if (result?.error) {
         setError(result.error);
         setLoading(false);
+      } else if (result?.requiresTotp) {
+        setRequiresTotp(true);
+        setPendingToken(result.pendingToken);
+        setLoading(false);
       }
     } catch (err: any) {
       console.error("Erro no login do investidor:", err);
@@ -30,6 +39,27 @@ export default function LoginPage() {
       setLoading(false);
     }
   }
+
+  async function handleTotpSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+
+    try {
+      const result = await completeLoginWithTotp(pendingToken, totpCode);
+      if (result?.error) {
+        setError(result.error);
+        setLoading(false);
+      } else if (result?.redirectUrl) {
+        router.push(result.redirectUrl);
+      }
+    } catch (err: any) {
+      console.error("Erro ao completar login com TOTP:", err);
+      setError("Código incorreto ou sessão expirada.");
+      setLoading(false);
+    }
+  }
+
 
   function fillDemo() {
     const form = document.getElementById("login-form") as HTMLFormElement;
@@ -92,70 +122,125 @@ export default function LoginPage() {
               </div>
             )}
 
-            <form id="login-form" onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2 pl-1">
-                  E-mail
-                </label>
-                <div className="relative">
-                  <Mail size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" />
+            {requiresTotp ? (
+              <form onSubmit={handleTotpSubmit} className="space-y-4">
+                <div className="text-center space-y-1.5 mb-4">
+                  <h2 className="text-sm font-bold text-white">Autenticação de Duas Etapas</h2>
+                  <p className="text-xs text-slate-400">
+                    Insira o código de 6 dígitos gerado no seu aplicativo autenticador ou um código de recuperação.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2 pl-1 text-center">
+                    Código de Segurança
+                  </label>
                   <input
-                    name="email"
-                    type="email"
+                    name="totpCode"
+                    type="text"
                     required
-                    autoComplete="email"
-                    inputMode="email"
-                    className="w-full pl-11 pr-4 py-3.5 bg-white/[0.03] border border-white/[0.08] rounded-2xl text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-[#F5C400]/40 focus:ring-1 focus:ring-[#F5C400]/20 transition-all"
-                    placeholder="seu@email.com"
+                    maxLength={8}
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value)}
+                    className="w-full text-center py-3.5 bg-white/[0.03] border border-white/[0.08] rounded-2xl text-lg font-mono text-white tracking-widest focus:outline-none focus:border-[#F5C400]/40 focus:ring-1 focus:ring-[#F5C400]/20 transition-all placeholder:text-slate-700"
+                    placeholder="000000"
                   />
                 </div>
-              </div>
 
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2 pl-1">
-                  Senha
-                </label>
-                <div className="relative">
-                  <Lock size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" />
-                  <input
-                    name="password"
-                    type={showPassword ? "text" : "password"}
-                    required
-                    autoComplete="current-password"
-                    className="w-full pl-11 pr-12 py-3.5 bg-white/[0.03] border border-white/[0.08] rounded-2xl text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-[#F5C400]/40 focus:ring-1 focus:ring-[#F5C400]/20 transition-all"
-                    placeholder="••••••••"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition-colors p-0.5"
-                    tabIndex={-1}
-                  >
-                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-r from-[#F5C400] to-[#DF9A00] text-black font-bold text-sm rounded-2xl transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-[0_4px_20px_rgba(245,196,0,0.15)] mt-2"
+                >
+                  {loading ? (
+                    <div className="w-5 h-5 border-2 border-black/20 border-t-black rounded-full animate-spin" />
+                  ) : (
+                    <>Confirmar Código <ArrowRight size={16} /></>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRequiresTotp(false);
+                    setPendingToken("");
+                    setTotpCode("");
+                    setError("");
+                  }}
+                  className="w-full text-center text-xs text-slate-500 hover:text-slate-300 font-bold py-2 transition-colors cursor-pointer uppercase tracking-wider"
+                >
+                  Voltar para login
+                </button>
+              </form>
+            ) : (
+              <form id="login-form" onSubmit={handleSubmit} className="space-y-4">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2 pl-1">
+                    E-mail
+                  </label>
+                  <div className="relative">
+                    <Mail size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" />
+                    <input
+                      name="email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      inputMode="email"
+                      className="w-full pl-11 pr-4 py-3.5 bg-white/[0.03] border border-white/[0.08] rounded-2xl text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-[#F5C400]/40 focus:ring-1 focus:ring-[#F5C400]/20 transition-all"
+                      placeholder="seu@email.com"
+                    />
+                  </div>
                 </div>
-              </div>
 
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-r from-[#F5C400] to-[#DF9A00] text-black font-bold text-sm rounded-2xl transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-[0_4px_20px_rgba(245,196,0,0.15)] mt-2"
-              >
-                {loading ? (
-                  <div className="w-5 h-5 border-2 border-black/20 border-t-black rounded-full animate-spin" />
-                ) : (
-                  <>Entrar <ArrowRight size={16} /></>
-                )}
-              </button>
-            </form>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2 pl-1">
+                    Senha
+                  </label>
+                  <div className="relative">
+                    <Lock size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" />
+                    <input
+                      name="password"
+                      type={showPassword ? "text" : "password"}
+                      required
+                      autoComplete="current-password"
+                      className="w-full pl-11 pr-12 py-3.5 bg-white/[0.03] border border-white/[0.08] rounded-2xl text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-[#F5C400]/40 focus:ring-1 focus:ring-[#F5C400]/20 transition-all"
+                      placeholder="••••••••"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition-colors p-0.5"
+                      tabIndex={-1}
+                    >
+                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-r from-[#F5C400] to-[#DF9A00] text-black font-bold text-sm rounded-2xl transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-[0_4px_20px_rgba(245,196,0,0.15)] mt-2"
+                >
+                  {loading ? (
+                    <div className="w-5 h-5 border-2 border-black/20 border-t-black rounded-full animate-spin" />
+                  ) : (
+                    <>Entrar <ArrowRight size={16} /></>
+                  )}
+                </button>
+              </form>
+            )}
+
 
             <div className="mt-5 pt-4 border-t border-white/[0.04] flex flex-col gap-3">
-              <button
-                onClick={fillDemo}
-                className="w-full text-xs text-[#F5C400]/70 hover:text-[#F5C400] font-bold py-2 transition-colors cursor-pointer uppercase tracking-wider"
-              >
-                Preencher dados de demonstração
-              </button>
+              {process.env.NODE_ENV !== "production" && (
+                <button
+                  onClick={fillDemo}
+                  className="w-full text-xs text-[#F5C400]/70 hover:text-[#F5C400] font-bold py-2 transition-colors cursor-pointer uppercase tracking-wider"
+                >
+                  Preencher dados de demonstração
+                </button>
+              )}
             </div>
           </div>
 

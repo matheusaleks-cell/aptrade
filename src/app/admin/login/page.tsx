@@ -1,13 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { loginAdmin } from "@/lib/actions";
+import { useRouter } from "next/navigation";
+import { loginAdmin, completeLoginAdminWithTotp } from "@/lib/actions";
 import Link from "next/link";
 import { Mail, Lock, ArrowLeft, Shield, Check } from "lucide-react";
 
 export default function AdminLoginPage() {
+  const router = useRouter();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [requiresTotp, setRequiresTotp] = useState(false);
+  const [pendingToken, setPendingToken] = useState("");
+  const [totpCode, setTotpCode] = useState("");
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -24,6 +29,10 @@ export default function AdminLoginPage() {
       if (result?.error) {
         setError(result.error);
         setLoading(false);
+      } else if (result?.requiresTotp) {
+        setRequiresTotp(true);
+        setPendingToken(result.pendingToken);
+        setLoading(false);
       }
     } catch (err: any) {
       console.error("Erro no login do admin:", err);
@@ -31,6 +40,27 @@ export default function AdminLoginPage() {
       setLoading(false);
     }
   }
+
+  async function handleTotpSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+
+    try {
+      const result = await completeLoginAdminWithTotp(pendingToken, totpCode);
+      if (result?.error) {
+        setError(result.error);
+        setLoading(false);
+      } else if (result?.redirectUrl) {
+        router.push(result.redirectUrl);
+      }
+    } catch (err: any) {
+      console.error("Erro ao completar login admin com TOTP:", err);
+      setError("Código incorreto ou sessão expirada.");
+      setLoading(false);
+    }
+  }
+
 
   function fillDemo() {
     const form = document.getElementById("admin-login-form") as HTMLFormElement;
@@ -143,68 +173,121 @@ export default function AdminLoginPage() {
             </div>
           )}
 
-          <form id="admin-login-form" onSubmit={handleSubmit} className="space-y-6">
-            <div className="space-y-2 group">
-              <label className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
-                Nome de Usuário / E-mail
-              </label>
-              <div className="relative flex items-center">
-                <Mail size={16} className="absolute left-0 text-slate-600 group-focus-within:text-[#F5C400] transition-colors" />
-                <input
-                  name="email"
-                  type="email"
-                  required
-                  className="w-full pl-7 pr-0 py-3 bg-transparent border-0 border-b border-white/[0.12] focus:border-[#F5C400] focus:ring-0 focus:outline-none rounded-none text-sm text-white placeholder-slate-600 transition-colors duration-300"
-                  placeholder="admin@aptrade.com.br"
-                />
+          {requiresTotp ? (
+            <form onSubmit={handleTotpSubmit} className="space-y-6">
+              <div className="text-center space-y-1.5 mb-4">
+                <h2 className="text-lg font-bold text-white">Autenticação de Duas Etapas</h2>
+                <p className="text-xs text-slate-400">
+                  Insira o código de 6 dígitos gerado no seu aplicativo autenticador ou um código de recuperação.
+                </p>
               </div>
-            </div>
 
-            <div className="space-y-2 group">
-              <div className="flex justify-between items-center">
-                <label className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
-                  Senha
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-slate-400 uppercase tracking-wider block text-center">
+                  Código de Segurança
                 </label>
-              </div>
-              <div className="relative flex items-center">
-                <Lock size={16} className="absolute left-0 text-slate-600 group-focus-within:text-[#F5C400] transition-colors" />
                 <input
-                  name="password"
-                  type="password"
+                  name="totpCode"
+                  type="text"
                   required
-                  className="w-full pl-7 pr-0 py-3 bg-transparent border-0 border-b border-white/[0.12] focus:border-[#F5C400] focus:ring-0 focus:outline-none rounded-none text-sm text-white placeholder-slate-600 transition-colors duration-300"
-                  placeholder="••••••••"
+                  maxLength={8}
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value)}
+                  className="w-full text-center py-3 bg-transparent border-0 border-b border-white/[0.12] focus:border-[#F5C400] focus:ring-0 focus:outline-none rounded-none text-lg font-mono text-white tracking-widest transition-colors duration-300 placeholder:text-slate-700"
+                  placeholder="000000"
                 />
               </div>
-              <div className="text-right">
+
+              <div className="pt-2">
                 <button
-                  type="button"
-                  className="text-xs text-slate-500 hover:text-slate-400 transition-colors bg-transparent border-0 cursor-pointer"
+                  type="submit"
+                  disabled={loading}
+                  className="w-full shimmer-premium-btn bg-gradient-to-r from-[#F5C400] to-[#DF9A00] text-black py-3.5 px-4 rounded-xl text-sm font-bold tracking-wider hover:shadow-[0_4px_25px_rgba(245,196,0,0.22)] active:scale-[0.99] transition-all duration-300 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
                 >
-                  Esqueceu a senha?
+                  {loading ? "Confirmando..." : "CONFIRMAR CÓDIGO"}
                 </button>
               </div>
-            </div>
 
-            <div className="pt-2">
               <button
-                type="submit"
-                disabled={loading}
-                className="w-full shimmer-premium-btn bg-gradient-to-r from-[#F5C400] to-[#DF9A00] text-black py-3.5 px-4 rounded-xl text-sm font-bold tracking-wider hover:shadow-[0_4px_25px_rgba(245,196,0,0.22)] active:scale-[0.99] transition-all duration-300 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                type="button"
+                onClick={() => {
+                  setRequiresTotp(false);
+                  setPendingToken("");
+                  setTotpCode("");
+                  setError("");
+                }}
+                className="w-full text-center text-xs text-slate-500 hover:text-slate-300 font-bold py-2 transition-colors cursor-pointer uppercase tracking-wider bg-transparent border-0"
               >
-                {loading ? "Entrando..." : "LOGIN"}
+                Voltar para login
               </button>
-            </div>
-          </form>
+            </form>
+          ) : (
+            <form id="admin-login-form" onSubmit={handleSubmit} className="space-y-6">
+              <div className="space-y-2 group">
+                <label className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
+                  Nome de Usuário / E-mail
+                </label>
+                <div className="relative flex items-center">
+                  <Mail size={16} className="absolute left-0 text-slate-600 group-focus-within:text-[#F5C400] transition-colors" />
+                  <input
+                    name="email"
+                    type="email"
+                    required
+                    className="w-full pl-7 pr-0 py-3 bg-transparent border-0 border-b border-white/[0.12] focus:border-[#F5C400] focus:ring-0 focus:outline-none rounded-none text-sm text-white placeholder-slate-600 transition-colors duration-300"
+                    placeholder="admin@aptrade.com.br"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2 group">
+                <div className="flex justify-between items-center">
+                  <label className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
+                    Senha
+                  </label>
+                </div>
+                <div className="relative flex items-center">
+                  <Lock size={16} className="absolute left-0 text-slate-600 group-focus-within:text-[#F5C400] transition-colors" />
+                  <input
+                    name="password"
+                    type="password"
+                    required
+                    className="w-full pl-7 pr-0 py-3 bg-transparent border-0 border-b border-white/[0.12] focus:border-[#F5C400] focus:ring-0 focus:outline-none rounded-none text-sm text-white placeholder-slate-600 transition-colors duration-300"
+                    placeholder="••••••••"
+                  />
+                </div>
+                <div className="text-right">
+                  <button
+                    type="button"
+                    className="text-xs text-slate-500 hover:text-slate-400 transition-colors bg-transparent border-0 cursor-pointer"
+                  >
+                    Esqueceu a senha?
+                  </button>
+                </div>
+              </div>
+
+              <div className="pt-2">
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full shimmer-premium-btn bg-gradient-to-r from-[#F5C400] to-[#DF9A00] text-black py-3.5 px-4 rounded-xl text-sm font-bold tracking-wider hover:shadow-[0_4px_25px_rgba(245,196,0,0.22)] active:scale-[0.99] transition-all duration-300 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                >
+                  {loading ? "Entrando..." : "LOGIN"}
+                </button>
+              </div>
+            </form>
+          )}
+
 
           <div className="pt-6 border-t border-white/[0.05] space-y-4">
-            <button
-              type="button"
-              onClick={fillDemo}
-              className="w-full py-3 rounded-xl border border-white/[0.05] bg-white/[0.01] hover:bg-white/[0.03] text-xs font-semibold text-[#F5C400] active:scale-[0.99] transition-all duration-200 cursor-pointer"
-            >
-              Preencher dados de demonstração
-            </button>
+            {process.env.NODE_ENV !== "production" && (
+              <button
+                type="button"
+                onClick={fillDemo}
+                className="w-full py-3 rounded-xl border border-white/[0.05] bg-white/[0.01] hover:bg-white/[0.03] text-xs font-semibold text-[#F5C400] active:scale-[0.99] transition-all duration-200 cursor-pointer"
+              >
+                Preencher dados de demonstração
+              </button>
+            )}
 
             <div className="text-center">
               <Link href="/login" className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-400 transition-colors">
