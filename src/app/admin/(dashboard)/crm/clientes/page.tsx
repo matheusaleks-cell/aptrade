@@ -1,4 +1,5 @@
 import { getCustomers } from "@/lib/actions-crm";
+import { getActionError } from "@/lib/safe-action-client";
 import { ClientesClient } from "./ClientesClient";
 
 export default async function ClientesPage({
@@ -11,8 +12,9 @@ export default async function ClientesPage({
   const search = params.search || "";
   const type = params.type || "";
 
-  const result = await getCustomers(page, 20, search, type);
-  if ("error" in result) return <p className="p-6 text-red-500">{result.error}</p>;
+  const result = await getCustomers({ page, limit: 20, search, type });
+  const error = getActionError(result);
+  if (error) return <p className="p-6 text-red-500">{error}</p>;
 
   return (
     <div className="space-y-6">
@@ -21,8 +23,8 @@ export default async function ClientesPage({
         <p className="text-sm text-gray-500 mt-1">Cadastro de compradores B2B e B2C</p>
       </div>
       <ClientesClient
-        customers={result.data}
-        total={result.total}
+        customers={result?.data?.data ?? []}
+        total={result?.data?.total ?? 0}
         page={page}
         search={search}
         typeFilter={type}

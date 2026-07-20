@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { 
   User as UserIcon, 
   Mail, 
@@ -25,8 +25,15 @@ import { lookupCep, lookupCnpj } from "@/lib/actions-lookup";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { BRAZILIAN_BANKS } from "@/lib/banks";
 import { MapPin, Search, Building2 } from "lucide-react";
+import { SessionsPanel } from "@/components/account/SessionsPanel";
+import { NotificationPrefsPanel } from "@/components/account/NotificationPrefsPanel";
+import { PushNotificationsPanel } from "@/components/account/PushNotificationsPanel";
+import { PrivacyPanel } from "@/components/account/PrivacyPanel";
+import { TwoFactorPanel } from "@/components/account/TwoFactorPanel";
+import { EyeOff } from "lucide-react";
 
 import { toast } from "sonner";
+
 
 interface ProfileContainerProps {
   profile: {
@@ -56,8 +63,10 @@ interface ProfileContainerProps {
     suitabilityResult?: string | null;
     suitabilityFilledAt?: Date | string | null;
     isQualifiedInvestor?: boolean;
+    totpEnabled: boolean;
   };
 }
+
 
 export function ProfileContainer({ profile }: ProfileContainerProps) {
 
@@ -67,6 +76,7 @@ export function ProfileContainer({ profile }: ProfileContainerProps) {
     { id: "cvm", label: "Limites CVM" },
     { id: "notificacoes", label: "Notificações" },
     { id: "seguranca", label: "Segurança" },
+    { id: "privacidade", label: "Privacidade" },
   ] as const;
 
   // Estados dos Recursos Interativos (Banco de Dados / Server Actions)
@@ -166,21 +176,6 @@ export function ProfileContainer({ profile }: ProfileContainerProps) {
     setEditMode(false);
   };
 
-  // Preferências de Notificações (Continuam no localStorage)
-  const [notifCap, setNotifCap] = useState(true);
-  const [notifLog, setNotifLog] = useState(true);
-  const [notifPay, setNotifPay] = useState(true);
-
-  useEffect(() => {
-    // Carregar notificações do localStorage
-    const nc = localStorage.getItem(`notif_cap_${profile.email}`);
-    const nl = localStorage.getItem(`notif_log_${profile.email}`);
-    const np = localStorage.getItem(`notif_pag_${profile.email}`);
-    if (nc !== null) setNotifCap(nc === "true");
-    if (nl !== null) setNotifLog(nl === "true");
-    if (np !== null) setNotifPay(np === "true");
-  }, [profile.email]);
-
   const handleRequestChange = () => {
     const subject = encodeURIComponent("Solicitação de Alteração Cadastral - Aptrade Importação");
     const body = encodeURIComponent(`Olá Suporte,\n\nGostaria de solicitar a alteração dos meus dados cadastrais.\n\nInvestidor: ${profile.name}\nE-mail: ${profile.email}`);
@@ -201,13 +196,6 @@ export function ProfileContainer({ profile }: ProfileContainerProps) {
       ? "Perfil de Investidor Qualificado ativo. Limites CVM desconsiderados." 
       : "Perfil de Investidor de Varejo ativo. Limite de R$ 20k reestabelecido."
     );
-  };
-
-  // Salvar preferências de notificação
-  const handleSaveNotif = (key: string, val: boolean, setter: any) => {
-    setter(val);
-    localStorage.setItem(`${key}_${profile.email}`, val ? "true" : "false");
-    toast.success("Preferências de notificação atualizadas!");
   };
 
   // Impressão física do Informe de Rendimentos IRPF
@@ -941,74 +929,40 @@ export function ProfileContainer({ profile }: ProfileContainerProps) {
                 <Bell size={16} className="text-[#F5C400]" />
                 <h3 className="text-sm font-bold uppercase tracking-wider text-white">Preferências de Alertas</h3>
               </div>
-              
+
               <p className="text-xs text-slate-400 leading-relaxed">
-                Personalize quais e-mails e alertas em tempo real você deseja receber sobre a sua conta e os ciclos logísticos ativos.
+                Personalize quais alertas você recebe sobre a sua conta e os ciclos logísticos ativos.
               </p>
 
-              <div className="space-y-4 pt-2">
-                {/* Alerta de Novas Captações */}
-                <div className="flex justify-between items-center border-b border-white/5 pb-3">
-                  <div className="space-y-1 pr-4">
-                    <span className="block text-xs font-bold text-slate-200">Abertura de Captações</span>
-                    <span className="block text-[10px] text-slate-450 leading-relaxed">Fique sabendo no exato momento em que um novo lote de importação for aberto para aportes.</span>
-                  </div>
-                  <label className="relative inline-flex items-center cursor-pointer select-none">
-                    <input 
-                      type="checkbox" 
-                      checked={notifCap} 
-                      onChange={(e) => handleSaveNotif("notif_cap", e.target.checked, setNotifCap)}
-                      className="sr-only peer"
-                    />
-                    <div className="w-9 h-5 bg-black/60 rounded-full border border-white/10 peer peer-focus:outline-none peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-slate-400 peer-checked:after:bg-[#F5C400] after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:bg-[#F5C400]/10" />
-                  </label>
-                </div>
-
-                {/* Alerta Logístico */}
-                <div className="flex justify-between items-center border-b border-white/5 pb-3">
-                  <div className="space-y-1 pr-4">
-                    <span className="block text-xs font-bold text-slate-200">Rastreio Aduaneiro e Logística</span>
-                    <span className="block text-[10px] text-slate-455 leading-relaxed">Receba atualizações de trânsito dos navios, desembaraço alfandegário e chegada de cargas.</span>
-                  </div>
-                  <label className="relative inline-flex items-center cursor-pointer select-none">
-                    <input 
-                      type="checkbox" 
-                      checked={notifLog} 
-                      onChange={(e) => handleSaveNotif("notif_log", e.target.checked, setNotifLog)}
-                      className="sr-only peer"
-                    />
-                    <div className="w-9 h-5 bg-black/60 rounded-full border border-white/10 peer peer-focus:outline-none peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-slate-400 peer-checked:after:bg-[#F5C400] after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:bg-[#F5C400]/10" />
-                  </label>
-                </div>
-
-                {/* Alerta de Pagamento */}
-                <div className="flex justify-between items-center">
-                  <div className="space-y-1 pr-4">
-                    <span className="block text-xs font-bold text-slate-200">Liquidações e Distribuição de Lucros</span>
-                    <span className="block text-[10px] text-slate-455 leading-relaxed">Avisos imediatos quando os lucros das operações forem creditados e transferidos via PIX.</span>
-                  </div>
-                  <label className="relative inline-flex items-center cursor-pointer select-none">
-                    <input 
-                      type="checkbox" 
-                      checked={notifPay} 
-                      onChange={(e) => handleSaveNotif("notif_pag", e.target.checked, setNotifPay)}
-                      className="sr-only peer"
-                    />
-                    <div className="w-9 h-5 bg-black/60 rounded-full border border-white/10 peer peer-focus:outline-none peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-slate-400 peer-checked:after:bg-[#F5C400] after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:bg-[#F5C400]/10" />
-                  </label>
-                </div>
-              </div>
+              <NotificationPrefsPanel />
+              <PushNotificationsPanel />
             </div>
           </TabsContent>
 
           {/* Aba 4: Segurança */}
           <TabsContent value="seguranca">
+            <div className="bg-[#0c1322]/45 backdrop-blur-xl border border-white/[0.03] rounded-[28px] p-6 shadow-xl max-w-2xl space-y-6">
+              <div>
+                <div className="flex items-center gap-2 mb-6 border-b border-white/5 pb-3">
+                  <KeyRound size={16} className="text-[#F5C400]" />
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-white">Segurança da Conta</h3>
+                </div>
+                <PasswordForm />
+              </div>
+              <TwoFactorPanel initialEnabled={profile.totpEnabled} />
+              <SessionsPanel />
+            </div>
+          </TabsContent>
+
+
+          {/* Aba 5: Privacidade */}
+          <TabsContent value="privacidade">
             <div className="bg-[#0c1322]/45 backdrop-blur-xl border border-white/[0.03] rounded-[28px] p-6 shadow-xl max-w-2xl">
               <div className="flex items-center gap-2 mb-6 border-b border-white/5 pb-3">
-                <KeyRound size={16} className="text-[#F5C400]" />
-                <h3 className="text-sm font-bold uppercase tracking-wider text-white">Segurança da Conta</h3>
+                <EyeOff size={16} className="text-[#F5C400]" />
+                <h3 className="text-sm font-bold uppercase tracking-wider text-white">Central de Privacidade</h3>
               </div>
-              <PasswordForm />
+              <PrivacyPanel />
             </div>
           </TabsContent>
         </div>

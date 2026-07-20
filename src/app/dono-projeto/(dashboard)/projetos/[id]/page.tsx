@@ -1,11 +1,14 @@
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getMyOperationDetailTomador } from "@/lib/actions-project-owner";
+import { getProjectTimeline } from "@/lib/actions-timeline";
 import { formatBRL, calcNationalization } from "@/lib/calculations";
 import Link from "next/link";
 import { ArrowLeft, Package, FileText, Clock, Ship, FileDown } from "lucide-react";
 import { CargoPipeline } from "@/components/CargoPipeline";
 import { StatusBadge } from "@/components/StatusBadge";
+import { ProjectTimeline } from "@/components/ProjectTimeline";
+import { PaymentRequestsList } from "@/components/PaymentRequestsList";
 import { prisma } from "@/lib/prisma";
 
 export default async function TomadorOperationDetailPage({
@@ -71,6 +74,9 @@ export default async function TomadorOperationDetailPage({
     orderBy: { createdAt: "desc" },
   });
 
+  const timelineRes = await getProjectTimeline(operation.project.id);
+  const timelineEvents = "data" in timelineRes && timelineRes.data ? timelineRes.data : [];
+
   return (
     <div className="space-y-6 max-w-4xl mx-auto pb-12 animate-fade-in-up">
       {/* Cabeçalho */}
@@ -90,6 +96,18 @@ export default async function TomadorOperationDetailPage({
         <div className="ml-auto">
           <StatusBadge status={operation.status} />
         </div>
+      </div>
+
+      {/* Cobranças */}
+      <PaymentRequestsList operationId={operation.id} />
+
+      {/* Linha do Tempo do Projeto */}
+      <div className="p-6 rounded-[28px] border border-white/[0.06] bg-white/[0.02] shadow-2xl space-y-4">
+        <div className="flex items-center gap-2 mb-2 border-b border-white/5 pb-3">
+          <Clock size={14} className="text-slate-400" />
+          <h2 className="text-sm font-semibold text-white">Linha do Tempo do Projeto</h2>
+        </div>
+        <ProjectTimeline projectId={operation.project.id} events={timelineEvents} />
       </div>
 
       {/* Passo a Passo da Carga */}

@@ -30,9 +30,12 @@ export function maskPhone(value: string): string {
     .replace(/(\d{5})(\d{1,4})$/, "$1-$2");
 }
 
-export function maskCurrency(value: string): string {
+export function maskCurrency(value: string, currency: "BRL" | "USD" = "BRL"): string {
   const digits = value.replace(/\D/g, "");
   const num = parseInt(digits || "0", 10) / 100;
+  if (currency === "USD") {
+    return num.toLocaleString("en-US", { style: "currency", currency: "USD" });
+  }
   return num.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 

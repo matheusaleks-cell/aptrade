@@ -10,6 +10,7 @@ import {
   getDocumentContent,
 } from "@/lib/actions-investors";
 import { lookupCep, lookupCnpj } from "@/lib/actions-lookup";
+import { getActionError } from "@/lib/safe-action-client";
 import { formatBRL } from "@/lib/calculations";
 import { StatusBadge } from "@/components/StatusBadge";
 import { DocumentUpload } from "@/components/DocumentUpload";
@@ -69,7 +70,13 @@ interface InvestorData {
   };
 }
 
-export function InvestorDetailClient({ investor }: { investor: InvestorData }) {
+export function InvestorDetailClient({
+  investor,
+  docCategories = ["Contrato", "Comprovante", "Legal", "Fiscal", "Outros"],
+}: {
+  investor: InvestorData;
+  docCategories?: string[];
+}) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"personal" | "bank" | "projects" | "documents">("personal");
   const [saving, setSaving] = useState(false);
@@ -154,7 +161,8 @@ export function InvestorDetailClient({ investor }: { investor: InvestorData }) {
   async function handleSavePersonal() {
     setSaving(true);
     setMessage(null);
-    const result = await updateInvestor(investor.id, {
+    const result = await updateInvestor({
+      id: investor.id,
       name: personalData.name || undefined,
       email: personalData.email || undefined,
       phone: personalData.phone || null,
@@ -174,8 +182,9 @@ export function InvestorDetailClient({ investor }: { investor: InvestorData }) {
       tradeName: personType === "PJ" ? tradeName || null : null,
       stateRegistration: personType === "PJ" ? stateRegistration || null : null,
     });
-    if (result?.error) {
-      setMessage({ type: "error", text: result.error });
+    const error = getActionError(result);
+    if (error) {
+      setMessage({ type: "error", text: error });
     } else {
       setMessage({ type: "success", text: "Dados pessoais atualizados." });
       router.refresh();
@@ -186,14 +195,16 @@ export function InvestorDetailClient({ investor }: { investor: InvestorData }) {
   async function handleSaveBank() {
     setSaving(true);
     setMessage(null);
-    const result = await updateInvestor(investor.id, {
+    const result = await updateInvestor({
+      id: investor.id,
       bankName: bankData.bankName || null,
       bankAgency: bankData.bankAgency || null,
       bankAccount: bankData.bankAccount || null,
       pixKey: bankData.pixKey || null,
     });
-    if (result?.error) {
-      setMessage({ type: "error", text: result.error });
+    const error = getActionError(result);
+    if (error) {
+      setMessage({ type: "error", text: error });
     } else {
       setMessage({ type: "success", text: "Dados bancarios atualizados." });
       router.refresh();
@@ -205,9 +216,10 @@ export function InvestorDetailClient({ investor }: { investor: InvestorData }) {
     if (!newPassword) return;
     setResetLoading(true);
     setMessage(null);
-    const result = await resetInvestorPassword(investor.id, newPassword);
-    if (result?.error) {
-      setMessage({ type: "error", text: result.error });
+    const result = await resetInvestorPassword({ userId: investor.id, newPassword });
+    const error = getActionError(result);
+    if (error) {
+      setMessage({ type: "error", text: error });
     } else {
       setMessage({ type: "success", text: "Senha redefinida com sucesso." });
       setNewPassword("");
@@ -222,17 +234,26 @@ export function InvestorDetailClient({ investor }: { investor: InvestorData }) {
     size: string;
     base64Data: string;
   }) {
-    return uploadInvestorDocument({ userId: investor.id, ...data });
+    const result = await uploadInvestorDocument({ userId: investor.id, ...data });
+    const error = getActionError(result);
+    return error ? { error } : {};
   }
 
   async function handleDeleteDocument(id: string) {
-    return deleteInvestorDocument(id);
+    const result = await deleteInvestorDocument({ documentId: id });
+    const error = getActionError(result);
+    return error ? { error } : {};
   }
 
   async function handleDownloadDocument(id: string) {
-    const res = await getDocumentContent(id);
-    if (res?.error) return { error: res.error };
-    return { base64Data: res?.data?.base64Data, name: res?.data?.name };
+    const result = await getDocumentContent({ documentId: id });
+    const error = getActionError(result);
+    if (error) return { error };
+    return {
+      base64Data: result?.data?.data?.base64Data,
+      downloadUrl: result?.data?.data?.downloadUrl,
+      name: result?.data?.data?.name,
+    };
   }
 
   const inputClass =
@@ -656,7 +677,7 @@ export function InvestorDetailClient({ investor }: { investor: InvestorData }) {
             onUpload={handleUploadDocument}
             onDelete={handleDeleteDocument}
             onDownload={handleDownloadDocument}
-            categories={["Contrato", "Comprovante", "Legal", "Fiscal", "Outros"]}
+            categories={docCategories}
           />
         </div>
       )}

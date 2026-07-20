@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createSalesOrder, cancelSalesOrder, deleteSalesOrder } from "@/lib/actions-sales";
+import { getActionError } from "@/lib/safe-action-client";
 import { formatBRL } from "@/lib/calculations";
 import { StatusBadge } from "@/components/StatusBadge";
 import { toast } from "sonner";
@@ -69,7 +70,8 @@ export function VendasClient({
       notes: fd.get("notes") as string || undefined,
     });
     setLoading(false);
-    if (res && "error" in res) { toast.error(res.error); return; }
+    const error = getActionError(res);
+    if (error) { toast.error(error); return; }
     toast.success("Pedido criado!");
     setShowForm(false);
     router.refresh();
@@ -77,16 +79,18 @@ export function VendasClient({
 
   async function handleCancel(id: string) {
     if (!confirm("Cancelar este pedido?")) return;
-    const res = await cancelSalesOrder(id);
-    if (res && "error" in res) { toast.error(res.error); return; }
+    const res = await cancelSalesOrder({ id });
+    const error = getActionError(res);
+    if (error) { toast.error(error); return; }
     toast.success("Pedido cancelado.");
     router.refresh();
   }
 
   async function handleDelete(id: string) {
     if (!confirm("Excluir este pedido?")) return;
-    const res = await deleteSalesOrder(id);
-    if (res && "error" in res) { toast.error(res.error); return; }
+    const res = await deleteSalesOrder({ id });
+    const error = getActionError(res);
+    if (error) { toast.error(error); return; }
     toast.success("Pedido excluído.");
     router.refresh();
   }

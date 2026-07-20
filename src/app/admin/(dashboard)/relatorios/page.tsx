@@ -12,6 +12,7 @@ import {
 } from "@/lib/actions-reports";
 import { toast } from "sonner";
 import { FileBarChart, Download, Package, DollarSign, Ship, TrendingUp, RefreshCw, Clock, AlertTriangle } from "lucide-react";
+import { ReportDataTable } from "./ReportDataTable";
 
 const reports = [
   { key: "inventory", title: "Posição de Estoque", desc: "Operações com ciclos e custos de importação", icon: Package, fetcher: getInventoryReport },
@@ -108,28 +109,7 @@ export default function RelatoriosPage() {
               <Download size={13} /> Exportar CSV
             </button>
           </div>
-          <div className="overflow-x-auto max-h-[500px] overflow-y-auto">
-            <table className="w-full text-xs">
-              <thead className="sticky top-0 bg-white">
-                <tr className="border-b border-gray-200">
-                  {Object.keys(data[0]).map((key) => (
-                    <th key={key} className="text-left py-2 px-2 font-medium text-gray-500 whitespace-nowrap">{key}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {data.map((row, i) => (
-                  <tr key={i} className="border-b border-gray-50 hover:bg-gray-50">
-                    {Object.values(row).map((val, j) => (
-                      <td key={j} className="py-1.5 px-2 text-gray-600 whitespace-nowrap max-w-[200px] truncate">
-                        {val == null ? "—" : String(val)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ReportDataTable data={data} />
         </div>
       )}
     </div>

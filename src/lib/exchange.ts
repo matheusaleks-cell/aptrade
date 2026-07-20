@@ -3,6 +3,8 @@
 let cachedRate: { value: number; timestamp: number } | null = null;
 const CACHE_TTL = 5 * 60 * 1000;
 
+const FALLBACK_USD_BRL = 5.65;
+
 export async function getUsdBrlRate(): Promise<number> {
   if (cachedRate && Date.now() - cachedRate.timestamp < CACHE_TTL) {
     return cachedRate.value;
@@ -18,6 +20,6 @@ export async function getUsdBrlRate(): Promise<number> {
     cachedRate = { value: rate, timestamp: Date.now() };
     return rate;
   } catch {
-    return cachedRate?.value ?? 5.65;
+    return cachedRate?.value ?? FALLBACK_USD_BRL;
   }
 }

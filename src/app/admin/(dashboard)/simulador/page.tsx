@@ -1,11 +1,13 @@
 import { getLeadOptions, getSimulations, getUserOptions } from "@/lib/actions-simulations";
+import { getSystemConfig } from "@/lib/actions";
 import { SimuladorClient } from "./SimuladorClient";
 
 export default async function SimuladorPage() {
-  const [leadsRes, simulationsRes, usersRes] = await Promise.all([
+  const [leadsRes, simulationsRes, usersRes, systemConfig] = await Promise.all([
     getLeadOptions(),
     getSimulations(),
     getUserOptions(),
+    getSystemConfig(),
   ]);
 
   const leadOptions = "data" in leadsRes && leadsRes.data ? leadsRes.data : [];
@@ -18,6 +20,7 @@ export default async function SimuladorPage() {
       leadOptions={leadOptions}
       savedSimulations={savedSimulations}
       userOptions={userOptions}
+      systemConfig={systemConfig}
     />
   );
 }

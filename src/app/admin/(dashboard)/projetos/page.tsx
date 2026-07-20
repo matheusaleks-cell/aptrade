@@ -4,7 +4,8 @@ import { FolderOpen } from "lucide-react";
 import Link from "next/link";
 
 export default async function ProjetosPage() {
-  const projects = await getRecentProjects();
+  const projectsResult = await getRecentProjects();
+  const projects = projectsResult?.data ?? [];
 
   return (
     <div className="space-y-6">

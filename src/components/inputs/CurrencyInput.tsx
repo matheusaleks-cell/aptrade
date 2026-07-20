@@ -2,13 +2,10 @@
 
 import { useEffect, useState } from "react";
 
-const FORMATTERS: Record<"BRL" | "USD", Intl.NumberFormat> = {
-  BRL: new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }),
-  USD: new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }),
-};
+import { maskCurrency } from "@/lib/masks";
 
 function centsToDisplay(cents: number, currency: "BRL" | "USD") {
-  return FORMATTERS[currency].format(cents / 100);
+  return maskCurrency(cents.toString(), currency);
 }
 
 interface CurrencyInputProps {

@@ -1,50 +1,45 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Settings, RefreshCw, Bell, DollarSign } from "lucide-react";
+import { updateInvestmentSettings } from "@/lib/actions";
+import { getActionError } from "@/lib/safe-action-client";
+import { toast } from "sonner";
 
 interface InvestmentSettingsProps {
-  operationId: string;
+  investmentId: string;
+  initialAutoReinvest: boolean;
+  initialNotifyTransit: boolean;
+  initialAutoRedeem: boolean;
 }
 
-export function InvestmentSettings({ operationId }: InvestmentSettingsProps) {
-  // Estados dos toggles
-  const [reinvest, setReinvest] = useState(false);
-  const [notifications, setNotifications] = useState(true);
-  const [autoWithdraw, setAutoWithdraw] = useState(false);
-  const [mounted, setMounted] = useState(false);
+export function InvestmentSettings({
+  investmentId,
+  initialAutoReinvest,
+  initialNotifyTransit,
+  initialAutoRedeem,
+}: InvestmentSettingsProps) {
+  const [reinvest, setReinvest] = useState(initialAutoReinvest);
+  const [notifications, setNotifications] = useState(initialNotifyTransit);
+  const [autoWithdraw, setAutoWithdraw] = useState(initialAutoRedeem);
+  const [saving, setSaving] = useState(false);
 
-  // Carregar do localStorage ao montar
-  useEffect(() => {
-    setMounted(true);
-    const savedReinvest = localStorage.getItem(`op_${operationId}_reinvest`);
-    const savedNotifications = localStorage.getItem(`op_${operationId}_notifications`);
-    const savedAutoWithdraw = localStorage.getItem(`op_${operationId}_autowithdraw`);
-
-    if (savedReinvest !== null) setReinvest(savedReinvest === "true");
-    if (savedNotifications !== null) setNotifications(savedNotifications === "true");
-    if (savedAutoWithdraw !== null) setAutoWithdraw(savedAutoWithdraw === "true");
-  }, [operationId]);
-
-  // Atualizar localStorage quando mudar
-  const handleToggle = (key: string, value: boolean, setter: (val: boolean) => void) => {
+  const handleToggle = async (
+    key: "autoReinvest" | "notifyTransit" | "autoRedeem",
+    value: boolean,
+    setter: (val: boolean) => void
+  ) => {
+    const previous = !value;
     setter(value);
-    localStorage.setItem(`op_${operationId}_${key}`, String(value));
+    setSaving(true);
+    const res = await updateInvestmentSettings({ investmentId, [key]: value });
+    setSaving(false);
+    const error = getActionError(res);
+    if (error) {
+      setter(previous);
+      toast.error(error);
+    }
   };
-
-  // Se não estiver montado no cliente, renderiza o esqueleto ou estado inicial para evitar hidratação inconsistente
-  if (!mounted) {
-    return (
-      <div className="block md:hidden bg-white dark:glass-card-fintech rounded-[28px] border border-gray-200 dark:border-white/[0.03] p-6 shadow-2xl animate-pulse">
-        <div className="h-5 bg-white/10 rounded w-1/2 mb-6" />
-        <div className="space-y-4">
-          <div className="h-10 bg-white/5 rounded" />
-          <div className="h-10 bg-white/5 rounded" />
-          <div className="h-10 bg-white/5 rounded" />
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="block md:hidden bg-[#0b0e17] dark:glass-card-fintech rounded-[28px] border border-gray-200 dark:border-white/[0.03] p-6 shadow-2xl transition-all duration-300">
@@ -69,8 +64,9 @@ export function InvestmentSettings({ operationId }: InvestmentSettingsProps) {
           </div>
 
           <button
-            onClick={() => handleToggle("reinvest", !reinvest, setReinvest)}
-            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+            onClick={() => handleToggle("autoReinvest", !reinvest, setReinvest)}
+            disabled={saving}
+            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-50 ${
               reinvest ? "bg-[#F5C400]" : "bg-white/10"
             }`}
             aria-label="Toggle Reaplicação Automática de Lucros"
@@ -98,8 +94,9 @@ export function InvestmentSettings({ operationId }: InvestmentSettingsProps) {
           </div>
 
           <button
-            onClick={() => handleToggle("notifications", !notifications, setNotifications)}
-            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+            onClick={() => handleToggle("notifyTransit", !notifications, setNotifications)}
+            disabled={saving}
+            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-50 ${
               notifications ? "bg-[#F5C400]" : "bg-white/10"
             }`}
             aria-label="Toggle Notificações de Trânsito"
@@ -127,8 +124,9 @@ export function InvestmentSettings({ operationId }: InvestmentSettingsProps) {
           </div>
 
           <button
-            onClick={() => handleToggle("autowithdraw", !autoWithdraw, setAutoWithdraw)}
-            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+            onClick={() => handleToggle("autoRedeem", !autoWithdraw, setAutoWithdraw)}
+            disabled={saving}
+            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-50 ${
               autoWithdraw ? "bg-[#F5C400]" : "bg-white/10"
             }`}
             aria-label="Toggle Resgates Automáticos"

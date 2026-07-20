@@ -7,12 +7,22 @@ import { Users, FolderOpen, Ship, DollarSign, TrendingUp, Wallet, Banknote, Calc
 import Link from "next/link";
 
 export default async function AdminDashboard() {
-  const [stats, recentProjects, pendingInv, allWithdrawals] = await Promise.all([
+  const [statsResult, recentProjectsResult, pendingInv, allWithdrawals] = await Promise.all([
     getDashboardStats(),
     getRecentProjects(),
     getPendingInvestments(),
     getAllWithdrawals(),
   ]);
+
+  const stats = statsResult?.data ?? {
+    totalInvestors: 0,
+    totalProjects: 0,
+    totalOperations: 0,
+    totalCaptado: 0,
+    totalFaturamento: 0,
+    operations: [] as Array<{ id: string; operationCode: string; status: string; totalAmount: number; fundedAmount: number; cycles: { grossRevenue: number }[] }>,
+  };
+  const recentProjects = recentProjectsResult?.data ?? [];
 
   const pendingInvestments = !("error" in pendingInv) ? pendingInv.data.length : 0;
   const pendingWithdrawals = !("error" in allWithdrawals) ? allWithdrawals.data.filter((w) => w.status === "PENDING").length : 0;

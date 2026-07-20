@@ -94,8 +94,11 @@ export function DocumentosClient({ kycDocs, generalDocs }: DocumentosClientProps
     const res = await getMyDocumentContent(id);
     if (!res || "error" in res || !res.data) { toast.error("Erro ao baixar."); return; }
     const link = document.createElement("a");
-    link.href = res.data.base64Data;
+    link.href = res.data.downloadUrl || res.data.base64Data || "";
     link.download = res.data.name || "documento";
+    if (res.data.downloadUrl) {
+      link.target = "_blank";
+    }
     link.click();
   };
 

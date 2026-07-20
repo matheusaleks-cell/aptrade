@@ -6,7 +6,11 @@ import { toast } from "sonner";
 import { updateMyOwnerProfile } from "@/lib/actions-project-owner";
 import { lookupCep, lookupCnpj } from "@/lib/actions-lookup";
 import { PasswordForm } from "@/components/PasswordForm";
-import { User, Building2, MapPin, Search, KeyRound, ShieldCheck, ShieldAlert } from "lucide-react";
+import { SessionsPanel } from "@/components/account/SessionsPanel";
+import { NotificationPrefsPanel } from "@/components/account/NotificationPrefsPanel";
+import { PushNotificationsPanel } from "@/components/account/PushNotificationsPanel";
+import { PrivacyPanel } from "@/components/account/PrivacyPanel";
+import { User, Building2, MapPin, Search, KeyRound, ShieldCheck, ShieldAlert, Bell, EyeOff } from "lucide-react";
 
 interface Profile {
   name: string;
@@ -275,12 +279,40 @@ export function PerfilClient({ profile }: { profile: Profile }) {
         )}
       </div>
 
+      <div className="p-5 rounded-2xl border border-white/[0.06] bg-white/[0.02] space-y-6">
+        <div>
+          <div className="flex items-center gap-2 mb-4 text-slate-300">
+            <KeyRound size={16} />
+            <span className="text-sm font-semibold">Segurança</span>
+          </div>
+          <PasswordForm />
+        </div>
+        <SessionsPanel />
+      </div>
+
       <div className="p-5 rounded-2xl border border-white/[0.06] bg-white/[0.02]">
         <div className="flex items-center gap-2 mb-4 text-slate-300">
-          <KeyRound size={16} />
-          <span className="text-sm font-semibold">Segurança</span>
+          <Bell size={16} />
+          <span className="text-sm font-semibold">Notificações</span>
         </div>
-        <PasswordForm />
+        <NotificationPrefsPanel
+          showOpportunities={false}
+          transactionsLabel="Andamento do Projeto"
+          transactionsDesc="Avisos sobre o andamento logístico da carga e liberações financeiras."
+          documentsLabel="Cadastro e Documentos"
+          documentsDesc="Avisos sobre aprovação do cadastro e liberação de acesso."
+        />
+        <div className="mt-3">
+          <PushNotificationsPanel />
+        </div>
+      </div>
+
+      <div className="p-5 rounded-2xl border border-white/[0.06] bg-white/[0.02]">
+        <div className="flex items-center gap-2 mb-4 text-slate-300">
+          <EyeOff size={16} />
+          <span className="text-sm font-semibold">Privacidade</span>
+        </div>
+        <PrivacyPanel />
       </div>
     </div>
   );

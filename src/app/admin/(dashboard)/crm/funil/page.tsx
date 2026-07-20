@@ -2,12 +2,12 @@ import { getLeads } from "@/lib/actions-crm";
 import { LeadFunnelClient } from "./LeadFunnelClient";
 
 export default async function LeadFunnelPage() {
-  const result = await getLeads(1, 10, "", "");
+  const result = await getLeads({ page: 1, limit: 10, search: "", status: "" });
 
-  const leads = result && "data" in result ? result.data : [];
-  const total = result && "total" in result ? result.total : 0;
-  const page = result && "page" in result ? result.page : 1;
-  const totalPages = result && "totalPages" in result ? result.totalPages : 1;
+  const leads = result?.data?.data ?? [];
+  const total = result?.data?.total ?? 0;
+  const page = result?.data?.page ?? 1;
+  const totalPages = result?.data?.totalPages ?? 1;
 
   return (
     <LeadFunnelClient

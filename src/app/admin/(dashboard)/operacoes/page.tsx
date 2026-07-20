@@ -2,10 +2,13 @@ import { getOperationsList, getSystemConfig } from "@/lib/actions";
 import { formatBRL } from "@/lib/calculations";
 import { OperationActions } from "./OperationActions";
 import { ImportCostForm } from "./ImportCostForm";
+import { CycleManager } from "./CycleManager";
+import { PaymentRequestsPanel } from "./PaymentRequestsPanel";
 import { Ship } from "lucide-react";
 
 export default async function OperacoesPage() {
-  const operations = await getOperationsList();
+  const operationsResult = await getOperationsList();
+  const operations = operationsResult?.data ?? [];
   const systemConfig = await getSystemConfig();
 
   return (
@@ -115,6 +118,8 @@ export default async function OperacoesPage() {
                 </div>
 
                 <ImportCostForm operationId={op.id} systemConfig={systemConfig} />
+                <CycleManager operationId={op.id} />
+                <PaymentRequestsPanel operationId={op.id} />
               </div>
             );
           })}

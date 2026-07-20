@@ -28,6 +28,7 @@ import {
   Handshake,
   Package,
   Factory,
+  Contact,
 } from "lucide-react";
 
 // ─── INVESTOR ──────────────────────────────────────────────────────────────
@@ -46,6 +47,7 @@ const investorLinks = [
 const ownerLinks = [
   { href: "/dono-projeto", label: "Dashboard", icon: LayoutDashboard },
   { href: "/dono-projeto/projetos", label: "Meus Projetos", icon: FolderOpen },
+  { href: "/dono-projeto/simulador", label: "Simulador", icon: Calculator },
   { href: "/dono-projeto/extrato", label: "Extrato", icon: FileText },
   { href: "/dono-projeto/documentos", label: "Documentos", icon: ShieldCheck },
   { href: "/dono-projeto/notificacoes", label: "Notificações", icon: Bell },
@@ -104,6 +106,7 @@ const adminNav: NavItem[] = [
     label: "Pessoas",
     icon: Users,
     items: [
+      { type: "link", href: "/admin/usuarios", label: "Usuários", icon: Contact },
       { type: "link", href: "/admin/investidores", label: "Investidores", icon: Users },
       { type: "link", href: "/admin/tomadores", label: "Tomadores", icon: Handshake },
       {

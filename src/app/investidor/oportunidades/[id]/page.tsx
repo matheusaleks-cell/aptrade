@@ -6,6 +6,13 @@ import Link from "next/link";
 import { ArrowLeft, TrendingUp, Users, Clock, Target, Percent, Info, ShieldAlert, Building2 } from "lucide-react";
 import { InvestForm } from "./InvestForm";
 
+const RISK_LABEL: Record<string, string> = { BAIXO: "Risco Baixo", MEDIO: "Risco Médio", ALTO: "Risco Alto" };
+const RISK_CLASS: Record<string, string> = {
+  BAIXO: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+  MEDIO: "bg-amber-500/10 text-amber-400 border-amber-500/20",
+  ALTO: "bg-red-500/10 text-red-400 border-red-500/20",
+};
+
 export default async function OpportunityDetailPage({
   params,
 }: {
@@ -37,6 +44,15 @@ export default async function OpportunityDetailPage({
         </div>
         <span className="ml-auto px-3 py-1 text-xs rounded-full font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
           {op.status === "OPEN" ? "Aberta" : "Captando"}
+        </span>
+      </div>
+
+      <div className="flex items-center gap-2 animate-fade-in-up">
+        <span className={`px-2.5 py-1 text-[10px] font-bold rounded-full border uppercase tracking-wider ${RISK_CLASS[op.riskLevel] ?? RISK_CLASS.MEDIO}`}>
+          {RISK_LABEL[op.riskLevel] ?? "Risco Médio"}
+        </span>
+        <span className="px-2.5 py-1 text-[10px] font-bold rounded-full border border-white/10 text-slate-300 uppercase tracking-wider">
+          Rating do Tomador: {op.ownerRating}
         </span>
       </div>
 

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { createInvestor } from "@/lib/actions-investors";
+import { getActionError } from "@/lib/safe-action-client";
 import { lookupCep, lookupCnpj } from "@/lib/actions-lookup";
 import { toast } from "sonner";
 import Link from "next/link";
@@ -68,10 +69,36 @@ export default function NovoInvestidorPage() {
     setMessage(null);
 
     const formData = new FormData(e.currentTarget);
-    const result = await createInvestor(formData);
+    const result = await createInvestor({
+      name: formData.get("name") as string,
+      email: formData.get("email") as string,
+      password: formData.get("password") as string,
+      cpfCnpj: (formData.get("cpfCnpj") as string) || null,
+      phone: (formData.get("phone") as string) || null,
+      rg: (formData.get("rg") as string) || null,
+      personType: (formData.get("personType") as string) || "PF",
+      address: (formData.get("address") as string) || null,
+      cep: (formData.get("cep") as string) || null,
+      street: (formData.get("street") as string) || null,
+      addressNumber: (formData.get("addressNumber") as string) || null,
+      complement: (formData.get("complement") as string) || null,
+      neighborhood: (formData.get("neighborhood") as string) || null,
+      city: (formData.get("city") as string) || null,
+      state: (formData.get("state") as string) || null,
+      companyName: (formData.get("companyName") as string) || null,
+      tradeName: (formData.get("tradeName") as string) || null,
+      stateRegistration: (formData.get("stateRegistration") as string) || null,
+      profession: (formData.get("profession") as string) || null,
+      bankName: (formData.get("bankName") as string) || null,
+      bankAgency: (formData.get("bankAgency") as string) || null,
+      bankAccount: (formData.get("bankAccount") as string) || null,
+      pixKey: (formData.get("pixKey") as string) || null,
+      approved: formData.get("approved") === "true",
+    });
 
-    if (result?.error) {
-      setMessage({ type: "error", text: result.error });
+    const error = getActionError(result);
+    if (error) {
+      setMessage({ type: "error", text: error });
       setLoading(false);
     } else {
       setMessage({ type: "success", text: "Investidor criado com sucesso!" });
@@ -140,13 +167,15 @@ export default function NovoInvestidorPage() {
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={handleAutofill}
-          className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm font-medium transition-colors"
-        >
-          Preencher Teste
-        </button>
+        {process.env.NODE_ENV !== "production" && (
+          <button
+            type="button"
+            onClick={handleAutofill}
+            className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm font-medium transition-colors"
+          >
+            Preencher Teste
+          </button>
+        )}
       </div>
 
       {message && (

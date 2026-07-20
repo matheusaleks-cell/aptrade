@@ -1,4 +1,6 @@
 import { getInvestorDetail } from "@/lib/actions-investors";
+import { getSystemConfig } from "@/lib/actions";
+import { parseDocCategories } from "@/lib/doc-categories";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Banknote } from "lucide-react";
@@ -13,18 +15,28 @@ export default async function InvestorDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const result = await getInvestorDetail(id);
+  const result = await getInvestorDetail({ id });
 
-  if (!result || "error" in result) {
+  if (!result?.data || "error" in result.data) {
     redirect("/admin/investidores");
   }
 
-  const investor = result.data;
+  const investor = result.data.data;
 
-  const withdrawals = await prisma.withdrawalRequest.findMany({
-    where: { userId: id },
-    orderBy: { createdAt: "desc" },
-  });
+  const [withdrawals, systemConfig] = await Promise.all([
+    prisma.withdrawalRequest.findMany({
+      where: { userId: id },
+      orderBy: { createdAt: "desc" },
+    }),
+    getSystemConfig(),
+  ]);
+  const docCategories = parseDocCategories(systemConfig.investorDocCategories, [
+    "Contrato",
+    "Comprovante",
+    "Legal",
+    "Fiscal",
+    "Outros",
+  ]);
 
   return (
     <div className="space-y-6">
@@ -77,7 +89,7 @@ export default async function InvestorDetailPage({
         </div>
       </div>
 
-      <InvestorDetailClient investor={investor} />
+      <InvestorDetailClient investor={investor} docCategories={docCategories} />
 
       {/* Histórico de Saques */}
       {withdrawals.length > 0 && (

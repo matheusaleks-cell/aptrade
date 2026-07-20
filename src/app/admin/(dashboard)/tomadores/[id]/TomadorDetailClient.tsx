@@ -9,6 +9,7 @@ import {
   deleteProjectOwnerDocumentAdmin,
   getProjectOwnerDocumentContentAdmin,
 } from "@/lib/actions-project-owner";
+import { getActionError } from "@/lib/safe-action-client";
 import { lookupCep, lookupCnpj } from "@/lib/actions-lookup";
 import { formatBRL } from "@/lib/calculations";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -84,7 +85,13 @@ interface TomadorData {
   }[];
 }
 
-export function TomadorDetailClient({ owner }: { owner: TomadorData }) {
+export function TomadorDetailClient({
+  owner,
+  docCategories = ["Contrato Social", "Comprovante de Endereço", "Societário", "Outros"],
+}: {
+  owner: TomadorData;
+  docCategories?: string[];
+}) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"personal" | "bank" | "projects" | "documents">("personal");
   const [saving, setSaving] = useState(false);
@@ -170,7 +177,8 @@ export function TomadorDetailClient({ owner }: { owner: TomadorData }) {
   async function handleSavePersonal() {
     setSaving(true);
     setMessage(null);
-    const result = await updateProjectOwner(owner.id, {
+    const result = await updateProjectOwner({
+      id: owner.id,
       name: personalData.name || undefined,
       email: personalData.email || undefined,
       phone: personalData.phone || null,
@@ -191,8 +199,9 @@ export function TomadorDetailClient({ owner }: { owner: TomadorData }) {
       stateRegistration: personType === "PJ" ? stateRegistration || null : null,
       approved,
     });
-    if (result?.error) {
-      setMessage({ type: "error", text: result.error });
+    const error = getActionError(result);
+    if (error) {
+      setMessage({ type: "error", text: error });
     } else {
       setMessage({ type: "success", text: "Dados pessoais e corporativos salvos." });
       router.refresh();
@@ -203,14 +212,16 @@ export function TomadorDetailClient({ owner }: { owner: TomadorData }) {
   async function handleSaveBank() {
     setSaving(true);
     setMessage(null);
-    const result = await updateProjectOwner(owner.id, {
+    const result = await updateProjectOwner({
+      id: owner.id,
       bankName: bankData.bankName || null,
       bankAgency: bankData.bankAgency || null,
       bankAccount: bankData.bankAccount || null,
       pixKey: bankData.pixKey || null,
     });
-    if (result?.error) {
-      setMessage({ type: "error", text: result.error });
+    const error = getActionError(result);
+    if (error) {
+      setMessage({ type: "error", text: error });
     } else {
       setMessage({ type: "success", text: "Dados bancários salvos." });
       router.refresh();
@@ -222,9 +233,10 @@ export function TomadorDetailClient({ owner }: { owner: TomadorData }) {
     if (!newPassword) return;
     setResetLoading(true);
     setMessage(null);
-    const result = await resetProjectOwnerPassword(owner.id, newPassword);
-    if (result?.error) {
-      setMessage({ type: "error", text: result.error });
+    const result = await resetProjectOwnerPassword({ userId: owner.id, newPassword });
+    const error = getActionError(result);
+    if (error) {
+      setMessage({ type: "error", text: error });
     } else {
       setMessage({ type: "success", text: "Senha do tomador redefinida." });
       setNewPassword("");
@@ -239,19 +251,28 @@ export function TomadorDetailClient({ owner }: { owner: TomadorData }) {
     size: string;
     base64Data: string;
   }) {
-    const res = await uploadProjectOwnerDocumentAdmin({ ...data, userId: owner.id });
+    const result = await uploadProjectOwnerDocumentAdmin({ ...data, userId: owner.id });
     router.refresh();
-    return res;
+    const error = getActionError(result);
+    return error ? { error } : {};
   }
 
   async function handleDeleteDoc(id: string) {
-    const res = await deleteProjectOwnerDocumentAdmin(id);
+    const result = await deleteProjectOwnerDocumentAdmin({ documentId: id });
     router.refresh();
-    return res;
+    const error = getActionError(result);
+    return error ? { error } : {};
   }
 
   async function handleDownloadDoc(id: string) {
-    return getProjectOwnerDocumentContentAdmin(id);
+    const result = await getProjectOwnerDocumentContentAdmin({ documentId: id });
+    const error = getActionError(result);
+    if (error) return { error };
+    return {
+      base64Data: result?.data?.data?.base64Data,
+      downloadUrl: result?.data?.data?.downloadUrl,
+      name: result?.data?.data?.name,
+    };
   }
 
   const inputClass =
@@ -816,7 +837,7 @@ export function TomadorDetailClient({ owner }: { owner: TomadorData }) {
             </h3>
             <DocumentUpload
               documents={owner.documents}
-              categories={["Contrato Social", "Comprovante de Endereço", "Societário", "Outros"]}
+              categories={docCategories}
               onUpload={handleUpload}
               onDelete={handleDeleteDoc}
               onDownload={handleDownloadDoc}

@@ -10,6 +10,7 @@ import {
   archiveLead,
   convertLeadToInvestor,
 } from "@/lib/actions-crm";
+import { getActionError } from "@/lib/safe-action-client";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatBRL } from "@/lib/calculations";
 import { toast } from "sonner";
@@ -83,11 +84,11 @@ export function LeadFunnelClient({
 
   async function fetchLeads(newPage: number, status: string) {
     setLoading(true);
-    const result = await getLeads(newPage, 10, "", status);
-    if (result && "data" in result && result.data) {
-      setLeads(result.data as Lead[]);
-      setPage(result.page ?? newPage);
-      setTotalPages(result.totalPages ?? 1);
+    const result = await getLeads({ page: newPage, limit: 10, search: "", status });
+    if (result?.data?.data) {
+      setLeads(result.data.data as Lead[]);
+      setPage(result.data.page ?? newPage);
+      setTotalPages(result.data.totalPages ?? 1);
     }
     setLoading(false);
   }
@@ -113,8 +114,9 @@ export function LeadFunnelClient({
       notes: (fd.get("notes") as string) || undefined,
     });
     setFormLoading(false);
-    if (result && "error" in result && result.error) {
-      toast.error(result.error);
+    const error = getActionError(result);
+    if (error) {
+      toast.error(error);
     } else {
       toast.success("Lead criado com sucesso!");
       setShowForm(false);
@@ -123,9 +125,10 @@ export function LeadFunnelClient({
   }
 
   async function handleStatusChange(id: string, newStatus: string) {
-    const result = await updateLead(id, { status: newStatus });
-    if (result && "error" in result && result.error) {
-      toast.error(result.error);
+    const result = await updateLead({ id, status: newStatus });
+    const error = getActionError(result);
+    if (error) {
+      toast.error(error);
     } else {
       toast.success("Status atualizado!");
       await fetchLeads(page, statusFilter);
@@ -134,9 +137,10 @@ export function LeadFunnelClient({
 
   async function handleArchive(id: string) {
     if (!confirm("Arquivar este lead?")) return;
-    const result = await archiveLead(id);
-    if (result && "error" in result && result.error) {
-      toast.error(result.error);
+    const result = await archiveLead({ id });
+    const error = getActionError(result);
+    if (error) {
+      toast.error(error);
     } else {
       toast.success("Lead arquivado.");
       await fetchLeads(page, statusFilter);
@@ -145,9 +149,10 @@ export function LeadFunnelClient({
 
   async function handleDelete(id: string) {
     if (!confirm("Excluir este lead permanentemente?")) return;
-    const result = await deleteLead(id);
-    if (result && "error" in result && result.error) {
-      toast.error(result.error);
+    const result = await deleteLead({ id });
+    const error = getActionError(result);
+    if (error) {
+      toast.error(error);
     } else {
       toast.success("Lead excluido.");
       await fetchLeads(page, statusFilter);
@@ -156,11 +161,12 @@ export function LeadFunnelClient({
 
   async function handleConvert(id: string) {
     if (!confirm("Converter este lead em investidor?")) return;
-    const result = await convertLeadToInvestor(id);
-    if (result && "error" in result && result.error) {
-      toast.error(result.error);
-    } else if (result && "data" in result && result.data) {
-      toast.success(`Lead convertido! Senha temporaria: ${result.data.tempPassword}`);
+    const result = await convertLeadToInvestor({ leadId: id });
+    const error = getActionError(result);
+    if (error) {
+      toast.error(error);
+    } else if (result?.data?.data) {
+      toast.success("Lead convertido em investidor! Um link de acesso foi enviado por e-mail.");
       await fetchLeads(page, statusFilter);
     }
   }
@@ -189,31 +195,33 @@ export function LeadFunnelClient({
         >
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-gray-700">Cadastrar Lead</h3>
-            <button
-              type="button"
-              onClick={() => {
-                const rand = Math.random().toString(36).slice(2, 7).toUpperCase();
-                const form = document.querySelector("form") as HTMLFormElement | null;
-                if (form) {
-                  const setVal = (name: string, val: string) => {
-                    const el = form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
-                    if (el) el.value = val;
-                  };
-                  setVal("name", "Lead de Teste " + rand);
-                  setVal("email", `teste.lead.${rand.toLowerCase()}@aptrade.com.br`);
-                  setVal("phone", "(11) 91234-5678");
-                  setVal("status", "NOVO");
-                  setVal("priority", "ALTA");
-                  setVal("value", "150000");
-                  setVal("source", "Google Ads");
-                  setVal("interests", "Importação Eletrônicos");
-                  setVal("notes", "Simulação de teste preenchida.");
-                }
-              }}
-              className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-medium transition-colors"
-            >
-              Preencher Teste
-            </button>
+            {process.env.NODE_ENV !== "production" && (
+              <button
+                type="button"
+                onClick={() => {
+                  const rand = Math.random().toString(36).slice(2, 7).toUpperCase();
+                  const form = document.querySelector("form") as HTMLFormElement | null;
+                  if (form) {
+                    const setVal = (name: string, val: string) => {
+                      const el = form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
+                      if (el) el.value = val;
+                    };
+                    setVal("name", "Lead de Teste " + rand);
+                    setVal("email", `teste.lead.${rand.toLowerCase()}@aptrade.com.br`);
+                    setVal("phone", "(11) 91234-5678");
+                    setVal("status", "NOVO");
+                    setVal("priority", "ALTA");
+                    setVal("value", "150000");
+                    setVal("source", "Google Ads");
+                    setVal("interests", "Importação Eletrônicos");
+                    setVal("notes", "Simulação de teste preenchida.");
+                  }
+                }}
+                className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-medium transition-colors"
+              >
+                Preencher Teste
+              </button>
+            )}
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>

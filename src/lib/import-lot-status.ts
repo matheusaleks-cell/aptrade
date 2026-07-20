@@ -8,9 +8,9 @@ export const IMPORT_LOT_STATUS_ORDER = [
 
 export const IMPORT_LOT_STATUS_LABELS: Record<string, string> = {
   PEDIDO_FEITO: "Pedido Feito",
-  TRANSITO: "Em Transito",
+  TRANSITO: "Em Trânsito",
   NACIONALIZANDO: "Nacionalizando",
-  DISPONIVEL: "Disponivel",
+  DISPONIVEL: "Disponível",
   LIQUIDADO: "Liquidado",
 };
 

@@ -3,12 +3,12 @@ import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
 import { Serwist, NetworkFirst, NetworkOnly } from "serwist";
 
 declare global {
-  interface WorkerGlobalScope extends SerwistGlobalConfig {
+  interface ServiceWorkerGlobalScope extends SerwistGlobalConfig {
     __SW_MANIFEST: (PrecacheEntry | string)[] | undefined;
   }
 }
 
-declare const self: WorkerGlobalScope;
+declare const self: ServiceWorkerGlobalScope;
 
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
@@ -59,3 +59,42 @@ const serwist = new Serwist({
 });
 
 serwist.addEventListeners();
+
+// Web Push (Fase 3.2): exibe a notificacao enviada por src/lib/notify.ts
+// (payload: JSON.stringify({ title, message, type })).
+self.addEventListener("push", (event: PushEvent) => {
+  let payload: { title?: string; message?: string; type?: string } = {};
+  try {
+    payload = event.data?.json() ?? {};
+  } catch {
+    payload = { title: "APTRADE", message: event.data?.text() ?? "" };
+  }
+
+  const title = payload.title || "APTRADE";
+  const options: NotificationOptions = {
+    body: payload.message || "",
+    icon: "/icon-192x192.png",
+    badge: "/icon-192x192.png",
+    data: { type: payload.type || "INFO" },
+  };
+
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener("notificationclick", (event: NotificationEvent) => {
+  event.notification.close();
+
+  const targetUrl = "/investidor/notificacoes";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if (client.url.includes(targetUrl) && "focus" in client) {
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+    })
+  );
+});

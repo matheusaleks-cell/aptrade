@@ -1,8 +1,13 @@
 import { getProjectOwnerOnboarding } from "@/lib/actions-project-owner";
+import { getSystemConfig } from "@/lib/actions";
+import { getProjectTimeline } from "@/lib/actions-timeline";
+import { parseDocCategories } from "@/lib/doc-categories";
 import { OwnerOnboardingPanel } from "./OwnerOnboardingPanel";
+import { RiskRatingPanel } from "./RiskRatingPanel";
+import { ProjectTimeline } from "@/components/ProjectTimeline";
 import { notFound } from "next/navigation";
 import { StatusBadge } from "@/components/StatusBadge";
-import { FolderOpen, Ship } from "lucide-react";
+import { FolderOpen, Ship, Clock } from "lucide-react";
 
 export default async function ProjectDetailPage({
   params,
@@ -10,10 +15,21 @@ export default async function ProjectDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const res = await getProjectOwnerOnboarding(id);
+  const [res, systemConfig, timelineRes] = await Promise.all([
+    getProjectOwnerOnboarding(id),
+    getSystemConfig(),
+    getProjectTimeline(id),
+  ]);
 
   if ("error" in res) notFound();
   const project = res.data;
+  const timelineEvents = "data" in timelineRes && timelineRes.data ? timelineRes.data : [];
+  const docCategories = parseDocCategories(systemConfig.ownerDocCategories, [
+    "Contrato Social",
+    "Comprovante de Endereço",
+    "Societário",
+    "Outros",
+  ]);
 
   return (
     <div className="space-y-6">
@@ -44,6 +60,12 @@ export default async function ProjectDetailPage({
         )}
       </div>
 
+      <RiskRatingPanel
+        projectId={project.id}
+        initialRiskLevel={project.riskLevel}
+        initialOwnerRating={project.ownerRating}
+      />
+
       <div className="bg-white rounded-xl border border-gray-200 p-6">
         <div className="flex items-center gap-2 mb-4">
           <FolderOpen size={18} className="text-gray-500" />
@@ -51,7 +73,20 @@ export default async function ProjectDetailPage({
             Cadastro da Empresa e Liberação de Acesso do Tomador
           </h3>
         </div>
-        <OwnerOnboardingPanel projectId={project.id} owner={project.owner} />
+        <OwnerOnboardingPanel
+          projectId={project.id}
+          owner={project.owner}
+          ownerApproved={project.ownerApproved}
+          docCategories={docCategories}
+        />
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="flex items-center gap-2 mb-4">
+          <Clock size={18} className="text-gray-500" />
+          <h3 className="text-sm font-semibold text-gray-700">Linha do Tempo do Projeto</h3>
+        </div>
+        <ProjectTimeline projectId={project.id} events={timelineEvents} canPost />
       </div>
     </div>
   );

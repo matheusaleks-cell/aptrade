@@ -1,4 +1,4 @@
-import { formatBRL } from "@/lib/calculations";
+import { splitBRL } from "@/lib/calculations";
 
 export function MoneyDisplay({
   value,
@@ -9,11 +9,7 @@ export function MoneyDisplay({
   positive?: boolean;
   size?: "sm" | "md" | "lg";
 }) {
-  const formatted = formatBRL(value);
-  const clean = formatted.replace("R$", "").replace(/ /g, " ").trim();
-  const parts = clean.split(",");
-  const integer = parts[0];
-  const decimal = parts[1] ? `,${parts[1]}` : "";
+  const { int: integer, dec: decimal } = splitBRL(value);
 
   const sizeMap = {
     sm: { prefix: "text-[9px]", main: "text-sm", decimal: "text-[9px]" },

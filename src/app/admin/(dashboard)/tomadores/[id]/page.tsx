@@ -1,4 +1,6 @@
 import { getProjectOwnerDetail } from "@/lib/actions-project-owner";
+import { getSystemConfig } from "@/lib/actions";
+import { parseDocCategories } from "@/lib/doc-categories";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Briefcase, TrendingUp } from "lucide-react";
@@ -6,6 +8,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { formatBRL } from "@/lib/calculations";
 import { TomadorDetailClient } from "./TomadorDetailClient";
 import { prisma } from "@/lib/prisma";
+import { computeOwnerStats } from "@/lib/user-stats";
 
 export default async function TomadorDetailPage({
   params,
@@ -13,13 +16,19 @@ export default async function TomadorDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const result = await getProjectOwnerDetail(id);
+  const [result, systemConfig] = await Promise.all([getProjectOwnerDetail({ id }), getSystemConfig()]);
 
-  if (!result || "error" in result) {
+  if (!result?.data || "error" in result.data) {
     redirect("/admin/tomadores");
   }
 
-  const owner = result.data;
+  const owner = result.data.data;
+  const docCategories = parseDocCategories(systemConfig.ownerDocCategories, [
+    "Contrato Social",
+    "Comprovante de Endereço",
+    "Societário",
+    "Outros",
+  ]);
 
   // Calcula estatísticas do Tomador a partir do banco
   const projects = await prisma.fundingProject.findMany({
@@ -33,25 +42,7 @@ export default async function TomadorDetailPage({
     },
   });
 
-  const activeProjectsCount = projects.filter((p) => p.status === "ACTIVE").length;
-  const activeOpsCount = projects.reduce(
-    (sum, p) => sum + p.operations.filter((op) => op.status === "ACTIVE" || op.status === "OPEN").length,
-    0
-  );
-
-  let totalGrossRevenue = 0;
-  let totalCompanyShare = 0;
-
-  projects.forEach((p) => {
-    p.operations.forEach((op) => {
-      op.cycles.forEach((c) => {
-        if (c.status === "COMPLETED") {
-          totalGrossRevenue += c.grossRevenue;
-          totalCompanyShare += c.companyShare;
-        }
-      });
-    });
-  });
+  const { totalGrossRevenue, totalCompanyShare, activeProjectsCount, activeOpsCount } = computeOwnerStats(projects);
 
   return (
     <div className="space-y-6">
@@ -100,7 +91,7 @@ export default async function TomadorDetailPage({
         </div>
       </div>
 
-      <TomadorDetailClient owner={owner} />
+      <TomadorDetailClient owner={owner} docCategories={docCategories} />
     </div>
   );
 }

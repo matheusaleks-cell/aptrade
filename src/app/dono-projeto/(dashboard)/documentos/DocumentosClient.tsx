@@ -17,7 +17,13 @@ interface CompanyDocument {
   createdAt: Date | string;
 }
 
-export function DocumentosClient({ documents }: { documents: CompanyDocument[] }) {
+export function DocumentosClient({
+  documents,
+  categories,
+}: {
+  documents: CompanyDocument[];
+  categories: string[];
+}) {
   const router = useRouter();
 
   async function handleUpload(data: {
@@ -46,7 +52,7 @@ export function DocumentosClient({ documents }: { documents: CompanyDocument[] }
     <div className="p-5 rounded-2xl border border-white/[0.06] bg-white/[0.02]">
       <DocumentUpload
         documents={documents}
-        categories={["Contrato Social", "Comprovante de Endereço", "Societário", "Outros"]}
+        categories={categories}
         onUpload={handleUpload}
         onDelete={handleDelete}
         onDownload={handleDownload}

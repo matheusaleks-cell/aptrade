@@ -1,178 +1,184 @@
 "use server";
 
+import { z } from "zod";
 import { prisma } from "./prisma";
-import { getSession } from "./auth";
+import { adminAction } from "./safe-action";
 import { revalidatePath } from "next/cache";
+import { logAudit } from "./audit";
+import { AUDIT } from "./audit-actions";
 
 // ==================== ADMIN - SALES ORDER MANAGEMENT ====================
 
-export async function getSalesOrders(
-  page: number = 1,
-  limit: number = 10,
-  search: string = "",
-  status: string = ""
-) {
-  const session = await getSession();
-  if (!session || session.role !== "ADMIN") return { error: "Nao autorizado." };
+const listSalesOrdersSchema = z.object({
+  page: z.number().optional().default(1),
+  limit: z.number().optional().default(10),
+  search: z.string().optional().default(""),
+  status: z.string().optional().default(""),
+});
 
-  const skip = (page - 1) * limit;
+export const getSalesOrders = adminAction
+  .inputSchema(listSalesOrdersSchema)
+  .action(async ({ parsedInput: { page, limit, search, status } }) => {
+    const skip = (page - 1) * limit;
 
-  const where: any = {};
-  if (search) {
-    where.OR = [
-      { orderNumber: { contains: search } },
-      { customer: { name: { contains: search } } },
-      { customer: { cpfCnpj: { contains: search } } },
-    ];
-  }
-  if (status) {
-    where.status = status;
-  }
-
-  const [orders, total] = await Promise.all([
-    prisma.salesOrder.findMany({
-      where,
-      skip,
-      take: limit,
-      orderBy: { createdAt: "desc" },
-      include: {
-        customer: {
-          select: {
-            id: true,
-            name: true,
-            cpfCnpj: true,
-            email: true,
-            phone: true,
-            type: true,
-          },
-        },
-        seller: { select: { id: true, name: true } },
-      },
-    }),
-    prisma.salesOrder.count({ where }),
-  ]);
-
-  return {
-    success: true,
-    data: orders,
-    total,
-    page,
-    totalPages: Math.ceil(total / limit),
-  };
-}
-
-export async function createSalesOrder(data: {
-  customerId: string;
-  products: string;
-  totalValue: number;
-  paymentMethod?: string;
-  notes?: string;
-}) {
-  const session = await getSession();
-  if (!session || session.role !== "ADMIN") return { error: "Nao autorizado." };
-
-  if (!data.customerId || !data.products || !data.totalValue) {
-    return { error: "Cliente, produtos e valor total sao obrigatorios." };
-  }
-
-  const orderNumber = `ORD-${Date.now()}`;
-
-  try {
-    const order = await prisma.salesOrder.create({
-      data: {
-        orderNumber,
-        customerId: data.customerId,
-        products: data.products,
-        totalValue: data.totalValue,
-        paymentMethod: data.paymentMethod || null,
-        notes: data.notes || null,
-        sellerId: session.id,
-        status: "RASCUNHO",
-      },
-    });
-
-    revalidatePath("/admin/vendas");
-    return { success: true, data: { id: order.id, orderNumber } };
-  } catch (e: any) {
-    if (e?.code === "P2002") {
-      return { error: "Numero de pedido duplicado. Tente novamente." };
+    const where: any = {};
+    if (search) {
+      where.OR = [
+        { orderNumber: { contains: search } },
+        { customer: { name: { contains: search } } },
+        { customer: { cpfCnpj: { contains: search } } },
+      ];
     }
-    return { error: "Erro ao criar pedido de venda." };
-  }
-}
+    if (status) {
+      where.status = status;
+    }
 
-export async function updateSalesOrder(
-  id: string,
-  data: {
-    status?: string;
-    notes?: string;
-    paymentMethod?: string;
-    products?: string;
-    totalValue?: number;
-  }
-) {
-  const session = await getSession();
-  if (!session || session.role !== "ADMIN") return { error: "Nao autorizado." };
+    const [orders, total] = await Promise.all([
+      prisma.salesOrder.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: "desc" },
+        include: {
+          customer: {
+            select: {
+              id: true,
+              name: true,
+              cpfCnpj: true,
+              email: true,
+              phone: true,
+              type: true,
+            },
+          },
+          seller: { select: { id: true, name: true } },
+        },
+      }),
+      prisma.salesOrder.count({ where }),
+    ]);
 
-  try {
-    await prisma.salesOrder.update({
+    return {
+      success: true,
+      data: orders,
+      total,
+      page,
+      totalPages: Math.ceil(total / limit),
+    };
+  });
+
+const createSalesOrderSchema = z.object({
+  customerId: z.string().min(1, "Cliente é obrigatório."),
+  products: z.string().min(1, "Produtos são obrigatórios."),
+  totalValue: z.coerce.number().positive("Valor total deve ser positivo."),
+  paymentMethod: z.string().optional(),
+  notes: z.string().optional(),
+});
+
+export const createSalesOrder = adminAction
+  .inputSchema(createSalesOrderSchema)
+  .action(async ({ parsedInput: data, ctx: { session } }) => {
+    const orderNumber = `ORD-${Date.now()}`;
+
+    try {
+      const order = await prisma.salesOrder.create({
+        data: {
+          orderNumber,
+          customerId: data.customerId,
+          products: data.products,
+          totalValue: data.totalValue,
+          paymentMethod: data.paymentMethod || null,
+          notes: data.notes || null,
+          sellerId: session.id,
+          status: "RASCUNHO",
+        },
+      });
+
+      await logAudit(session, AUDIT.SALES_ORDER_CREATED, "SalesOrder", order.id, { orderNumber, totalValue: data.totalValue });
+
+      revalidatePath("/admin/vendas");
+      return { success: true, data: { id: order.id, orderNumber } };
+    } catch (e: any) {
+      if (e?.code === "P2002") {
+        return { error: "Numero de pedido duplicado. Tente novamente." };
+      }
+      return { error: "Erro ao criar pedido de venda." };
+    }
+  });
+
+const updateSalesOrderSchema = z.object({
+  id: z.string().min(1),
+  status: z.string().optional(),
+  notes: z.string().optional(),
+  paymentMethod: z.string().optional(),
+  products: z.string().optional(),
+  totalValue: z.coerce.number().optional(),
+});
+
+export const updateSalesOrder = adminAction
+  .inputSchema(updateSalesOrderSchema)
+  .action(async ({ parsedInput: { id, ...data }, ctx: { session } }) => {
+    try {
+      await prisma.salesOrder.update({
+        where: { id },
+        data,
+      });
+
+      await logAudit(session, AUDIT.SALES_ORDER_UPDATED, "SalesOrder", id, { fields: Object.keys(data) });
+
+      revalidatePath("/admin/vendas");
+      return { success: true };
+    } catch (e: any) {
+      if (e?.code === "P2002") {
+        return { error: "Dados duplicados encontrados." };
+      }
+      return { error: "Erro ao atualizar pedido." };
+    }
+  });
+
+export const deleteSalesOrder = adminAction
+  .inputSchema(z.object({ id: z.string().min(1) }))
+  .action(async ({ parsedInput: { id }, ctx: { session } }) => {
+    const order = await prisma.salesOrder.findUnique({
       where: { id },
-      data,
+      select: { status: true },
     });
+
+    if (!order) return { error: "Pedido nao encontrado." };
+
+    if (order.status !== "RASCUNHO" && order.status !== "CANCELADO") {
+      return {
+        error: "Somente pedidos com status RASCUNHO ou CANCELADO podem ser excluidos.",
+      };
+    }
+
+    await prisma.salesOrder.delete({ where: { id } });
+
+    await logAudit(session, AUDIT.SALES_ORDER_DELETED, "SalesOrder", id);
 
     revalidatePath("/admin/vendas");
     return { success: true };
-  } catch (e: any) {
-    if (e?.code === "P2002") {
-      return { error: "Dados duplicados encontrados." };
+  });
+
+export const cancelSalesOrder = adminAction
+  .inputSchema(z.object({ id: z.string().min(1) }))
+  .action(async ({ parsedInput: { id }, ctx: { session } }) => {
+    const order = await prisma.salesOrder.findUnique({
+      where: { id },
+      select: { status: true },
+    });
+
+    if (!order) return { error: "Pedido nao encontrado." };
+
+    if (order.status === "CANCELADO") {
+      return { error: "Pedido ja esta cancelado." };
     }
-    return { error: "Erro ao atualizar pedido." };
-  }
-}
 
-export async function deleteSalesOrder(id: string) {
-  const session = await getSession();
-  if (!session || session.role !== "ADMIN") return { error: "Nao autorizado." };
+    await prisma.salesOrder.update({
+      where: { id },
+      data: { status: "CANCELADO" },
+    });
 
-  const order = await prisma.salesOrder.findUnique({
-    where: { id },
-    select: { status: true },
+    await logAudit(session, AUDIT.SALES_ORDER_CANCELLED, "SalesOrder", id);
+
+    revalidatePath("/admin/vendas");
+    return { success: true };
   });
-
-  if (!order) return { error: "Pedido nao encontrado." };
-
-  if (order.status !== "RASCUNHO" && order.status !== "CANCELADO") {
-    return {
-      error: "Somente pedidos com status RASCUNHO ou CANCELADO podem ser excluidos.",
-    };
-  }
-
-  await prisma.salesOrder.delete({ where: { id } });
-
-  revalidatePath("/admin/vendas");
-  return { success: true };
-}
-
-export async function cancelSalesOrder(id: string) {
-  const session = await getSession();
-  if (!session || session.role !== "ADMIN") return { error: "Nao autorizado." };
-
-  const order = await prisma.salesOrder.findUnique({
-    where: { id },
-    select: { status: true },
-  });
-
-  if (!order) return { error: "Pedido nao encontrado." };
-
-  if (order.status === "CANCELADO") {
-    return { error: "Pedido ja esta cancelado." };
-  }
-
-  await prisma.salesOrder.update({
-    where: { id },
-    data: { status: "CANCELADO" },
-  });
-
-  revalidatePath("/admin/vendas");
-  return { success: true };
-}

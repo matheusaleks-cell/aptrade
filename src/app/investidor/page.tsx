@@ -1,6 +1,7 @@
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getInvestorDashboardData } from "@/lib/actions";
+import { getMyAccountPrefs } from "@/lib/actions-account";
 import Link from "next/link";
 import { formatBRL } from "@/lib/calculations";
 import { StatCard } from "@/components/StatCard";
@@ -34,6 +35,10 @@ export default async function InvestorDashboard({
 
   const data = await getInvestorDashboardData(session.email, projectId, period, startDate, endDate);
   if (!data) redirect("/login");
+
+  const prefsRes = await getMyAccountPrefs();
+  const hideBalances = "data" in prefsRes && prefsRes.data ? prefsRes.data.hideBalances : false;
+  const money = (value: number) => (hideBalances ? "R$ ••••••" : formatBRL(value));
 
   const userInvestedOps = data.investments.map((inv) => inv.operation.id);
   const recentLots = await prisma.importLot.findMany({
@@ -107,13 +112,13 @@ export default async function InvestorDashboard({
       <div className="hidden md:grid md:grid-cols-2 lg:grid-cols-4 gap-4 animate-fade-in-up delay-100">
         <StatCard
           title="Patrimônio Total"
-          value={formatBRL(data.patrimonio.total)}
+          value={money(data.patrimonio.total)}
           icon={Wallet}
           variant="yellow"
         />
         <StatCard
           title="Rendimento Acumulado"
-          value={formatBRL(data.patrimonio.rendimiento)}
+          value={money(data.patrimonio.rendimiento)}
           icon={TrendingUp}
           subtitle={period && period !== "all" ? `Filtrado (${period} dias / ano)` : "Líquido de IR"}
           variant="emerald"
@@ -127,7 +132,7 @@ export default async function InvestorDashboard({
         />
         <StatCard
           title="Disponível para Saque"
-          value={formatBRL(data.patrimonio.disponivel)}
+          value={money(data.patrimonio.disponivel)}
           icon={Banknote}
           variant="blue"
         />
@@ -145,7 +150,7 @@ export default async function InvestorDashboard({
             <span>Patrimônio Total</span>
           </div>
           <div className="text-3xl font-black text-[#F5C400] mt-2 tracking-tight">
-            {formatBRL(data.patrimonio.total)}
+            {money(data.patrimonio.total)}
           </div>
           <p className="text-[10px] text-slate-500 mt-1">Consolidado em todas as operações ativas</p>
           
@@ -189,7 +194,7 @@ export default async function InvestorDashboard({
               </div>
             </div>
             <div className="mt-4">
-              <div className="text-xl font-black text-slate-100">{formatBRL(data.patrimonio.rendimiento)}</div>
+              <div className="text-xl font-black text-slate-100">{money(data.patrimonio.rendimiento)}</div>
               <p className="text-[9px] text-slate-500 mt-1">
                 {period && period !== "all" ? `Filtrado (${period} dias)` : "Líquido de IR"}
               </p>
@@ -219,7 +224,7 @@ export default async function InvestorDashboard({
               </div>
             </div>
             <div className="mt-4">
-              <div className="text-xl font-black text-slate-100">{formatBRL(data.patrimonio.disponivel)}</div>
+              <div className="text-xl font-black text-slate-100">{money(data.patrimonio.disponivel)}</div>
               <p className="text-[9px] text-slate-500 mt-1">Saldo líquido resgatável</p>
             </div>
           </div>

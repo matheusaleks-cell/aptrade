@@ -159,6 +159,7 @@ export async function getOperationPerformanceReport() {
           status: true,
         },
       },
+      importLots: { select: { exchangeRate: true, contractedRate: true } },
       _count: { select: { cycles: true, investments: true } },
     },
     orderBy: { createdAt: "desc" },
@@ -176,6 +177,16 @@ export async function getOperationPerformanceReport() {
       const totalRevenue = op.cycles.reduce((sum, c) => sum + c.grossRevenue, 0);
       const totalCost = op.cycles.reduce((sum, c) => sum + c.totalCost, 0);
 
+      const contractedLots = op.importLots.filter((l) => l.contractedRate != null);
+      const avgEstimatedRate =
+        op.importLots.length > 0
+          ? op.importLots.reduce((sum, l) => sum + l.exchangeRate, 0) / op.importLots.length
+          : null;
+      const avgContractedRate =
+        contractedLots.length > 0
+          ? contractedLots.reduce((sum, l) => sum + (l.contractedRate ?? 0), 0) / contractedLots.length
+          : null;
+
       return {
         id: op.id,
         operationCode: op.operationCode,
@@ -190,6 +201,8 @@ export async function getOperationPerformanceReport() {
         totalRevenue,
         totalCost,
         netResult: totalRevenue - totalCost,
+        cambioEstimado: avgEstimatedRate != null ? parseFloat(avgEstimatedRate.toFixed(4)) : null,
+        cambioContratado: avgContractedRate != null ? parseFloat(avgContractedRate.toFixed(4)) : null,
       };
     }),
   };

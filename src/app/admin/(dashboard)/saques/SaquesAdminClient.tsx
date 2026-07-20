@@ -2,6 +2,7 @@
 
 import { approveWithdrawal, rejectWithdrawal, markWithdrawalPaid } from "@/lib/actions";
 import { formatBRL } from "@/lib/calculations";
+import { getActionError } from "@/lib/safe-action-client";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -26,18 +27,20 @@ export function SaquesAdminClient({ withdrawals }: { withdrawals: Withdrawal[] }
 
   const handleApprove = async (id: string) => {
     setLoading(id);
-    const res = await approveWithdrawal(id);
+    const res = await approveWithdrawal({ withdrawalId: id });
     setLoading(null);
-    if (res?.error) { toast.error(res.error); return; }
+    const error = getActionError(res);
+    if (error) { toast.error(error); return; }
     toast.success("Saque aprovado!");
     router.refresh();
   };
 
   const handleReject = async (id: string) => {
     setLoading(id);
-    const res = await rejectWithdrawal(id, rejectNote);
+    const res = await rejectWithdrawal({ withdrawalId: id, notes: rejectNote });
     setLoading(null);
-    if (res?.error) { toast.error(res.error); return; }
+    const error = getActionError(res);
+    if (error) { toast.error(error); return; }
     toast.success("Saque rejeitado.");
     setRejectId(null);
     setRejectNote("");
@@ -46,9 +49,10 @@ export function SaquesAdminClient({ withdrawals }: { withdrawals: Withdrawal[] }
 
   const handlePaid = async (id: string) => {
     setLoading(id);
-    const res = await markWithdrawalPaid(id);
+    const res = await markWithdrawalPaid({ withdrawalId: id });
     setLoading(null);
-    if (res?.error) { toast.error(res.error); return; }
+    const error = getActionError(res);
+    if (error) { toast.error(error); return; }
     toast.success("Saque marcado como pago!");
     router.refresh();
   };

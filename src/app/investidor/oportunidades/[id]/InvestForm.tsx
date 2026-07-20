@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { createInvestment } from "@/lib/actions";
 import { formatBRL } from "@/lib/calculations";
+import { getActionError } from "@/lib/safe-action-client";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { Wallet, AlertTriangle, CheckCircle2 } from "lucide-react";
@@ -27,6 +28,7 @@ export function InvestForm({
   const [accepted, setAccepted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [pix, setPix] = useState<{ copiaCola: string; qrCodeDataUrl: string } | null>(null);
 
   const numericAmount = parseFloat(amount.replace(/\D/g, "")) / 100 || 0;
   const maxAmount = Math.min(remainingCapacity, availableLimit === Infinity ? remainingCapacity : availableLimit);
@@ -43,17 +45,44 @@ export function InvestForm({
     if (!accepted || numericAmount <= 0) return;
 
     setLoading(true);
-    const result = await createInvestment(operationId, numericAmount);
+    let result = await createInvestment({ operationId, amount: numericAmount });
+
+    // Trata aviso de suitability bloqueante (CVM 88)
+    if (result?.data && "requiresRiskWarning" in result.data && result.data.requiresRiskWarning) {
+      setLoading(false);
+      const confirmWarning = window.confirm(result.data.message as string);
+      if (!confirmWarning) return;
+
+      setLoading(true);
+      result = await createInvestment({
+        operationId,
+        amount: numericAmount,
+        acceptRiskWarning: true,
+      });
+    }
+
     setLoading(false);
 
-    if (result && "error" in result && result.error) {
-      toast.error(result.error);
+    const error = getActionError(result);
+    if (error) {
+      toast.error(error);
       return;
     }
 
+    // A action retorna { success, data: { investmentId, pix } } no caminho de sucesso
+    // (padrão do restante do código) — o PIX fica um nível abaixo de result.data.
+    if (result?.data && "data" in result.data && result.data.data && "pix" in result.data.data && result.data.data.pix) {
+      setPix(result.data.data.pix as { copiaCola: string; qrCodeDataUrl: string });
+    }
     setSuccess(true);
     toast.success("Aporte realizado com sucesso!");
-    setTimeout(() => router.push("/investidor/portfolio"), 2000);
+  };
+
+
+  const handleCopyPix = () => {
+    if (!pix) return;
+    navigator.clipboard.writeText(pix.copiaCola);
+    toast.success("Código PIX copiado!");
   };
 
   if (!userApproved) {
@@ -70,15 +99,49 @@ export function InvestForm({
 
   if (success) {
     return (
-      <div className="bg-emerald-500/5 border border-emerald-500/20 rounded-2xl p-6 text-center animate-fade-in">
-        <CheckCircle2 size={32} className="text-emerald-400 mx-auto mb-3" />
-        <p className="text-sm font-bold text-emerald-400">Aporte Registrado!</p>
-        <p className="text-xs text-slate-400 mt-1">
-          Seu investimento de {formatBRL(numericAmount)} foi registrado com sucesso. Redirecionando...
-        </p>
+      <div className="bg-[#080B15]/90 border border-emerald-500/20 rounded-2xl p-6 text-center animate-fade-in space-y-4">
+        <CheckCircle2 size={32} className="text-emerald-400 mx-auto" />
+        <div>
+          <p className="text-sm font-bold text-emerald-400">Aporte Registrado!</p>
+          <p className="text-xs text-slate-400 mt-1">
+            Seu investimento de {formatBRL(numericAmount)} foi pré-registrado. Pague o PIX abaixo para confirmar.
+          </p>
+        </div>
+
+        {pix && (
+          <div className="bg-black/40 border border-white/5 rounded-xl p-4 flex flex-col items-center space-y-3">
+            <img src={pix.qrCodeDataUrl} alt="QR Code PIX" className="w-40 h-40 rounded-lg bg-white p-2" />
+            
+            <div className="w-full">
+              <label className="block text-[9px] font-bold text-slate-500 uppercase tracking-wider text-left mb-1">
+                PIX Copia e Cola
+              </label>
+              <textarea
+                readOnly
+                value={pix.copiaCola}
+                className="w-full px-2.5 py-1.5 text-[10px] font-mono text-slate-300 bg-black/60 border border-white/5 rounded-lg h-12 focus:outline-none resize-none"
+              />
+            </div>
+            
+            <button
+              onClick={handleCopyPix}
+              className="w-full py-2 bg-white/5 hover:bg-white/10 text-white border border-white/10 text-xs font-bold rounded-lg transition-colors cursor-pointer"
+            >
+              Copiar Código PIX
+            </button>
+          </div>
+        )}
+
+        <button
+          onClick={() => router.push("/investidor/portfolio")}
+          className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg transition-colors cursor-pointer"
+        >
+          Ir para meu Portfólio
+        </button>
       </div>
     );
   }
+
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">

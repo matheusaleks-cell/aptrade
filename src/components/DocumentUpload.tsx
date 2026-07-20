@@ -17,7 +17,7 @@ interface DocumentUploadProps {
   documents: DocumentItem[];
   onUpload: (data: { name: string; type: string; category: string; size: string; base64Data: string }) => Promise<{ error?: string }>;
   onDelete: (id: string) => Promise<{ error?: string }>;
-  onDownload?: (id: string) => Promise<{ base64Data?: string; name?: string; error?: string }>;
+  onDownload?: (id: string) => Promise<{ base64Data?: string; downloadUrl?: string; name?: string; error?: string }>;
   categories?: string[];
 }
 
@@ -63,10 +63,13 @@ export function DocumentUpload({
   async function handleDownload(id: string) {
     if (!onDownload) return;
     const res = await onDownload(id);
-    if (res?.error || !res?.base64Data) { toast.error("Erro ao baixar."); return; }
+    if (res?.error || (!res?.base64Data && !res?.downloadUrl)) { toast.error("Erro ao baixar."); return; }
     const link = document.createElement("a");
-    link.href = res.base64Data;
+    link.href = res.downloadUrl || res.base64Data!;
     link.download = res.name || "documento";
+    if (res.downloadUrl) {
+      link.target = "_blank";
+    }
     link.click();
   }
 

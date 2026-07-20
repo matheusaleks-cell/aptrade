@@ -1,6 +1,7 @@
 import { getProjectOwnersAdmin } from "@/lib/actions-project-owner";
+import { getActionError } from "@/lib/safe-action-client";
 import Link from "next/link";
-import { Users, Eye, Trash2, UserPlus, Briefcase } from "lucide-react";
+import { Users, Eye, Trash2, UserPlus, Briefcase, Lock } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
 import { TomadorListActions } from "./TomadorListActions";
 import { FilterBar } from "@/components/FilterBar";
@@ -14,19 +15,20 @@ export default async function TomadoresPage({
   const page = parseInt(sp.page || "1", 10);
   const search = sp.search || "";
 
-  const result = await getProjectOwnersAdmin(page, 15, search);
+  const result = await getProjectOwnersAdmin({ page, limit: 15, search });
+  const error = getActionError(result);
 
-  if ("error" in result && result.error) {
+  if (error) {
     return (
       <div className="p-6 text-red-600">
-        Erro: {result.error}
+        Erro: {error}
       </div>
     );
   }
 
-  const owners = result.data ?? [];
-  const total = result.total ?? 0;
-  const totalPages = result.totalPages ?? 1;
+  const owners = result?.data?.data ?? [];
+  const total = result?.data?.total ?? 0;
+  const totalPages = result?.data?.totalPages ?? 1;
 
   return (
     <div className="space-y-6">
@@ -119,7 +121,17 @@ export default async function TomadoresPage({
                       {owner.documentsCount}
                     </td>
                     <td className="py-2 px-3 text-center">
-                      <StatusBadge status={owner.approved ? "APPROVED" : "PENDING"} />
+                      <div className="flex items-center justify-center gap-1.5">
+                        <StatusBadge status={owner.approved ? "APPROVED" : "PENDING"} />
+                        {owner.lockedUntil && new Date(owner.lockedUntil) > new Date() && (
+                          <span
+                            title={`Bloqueado até ${new Date(owner.lockedUntil).toLocaleString("pt-BR")}`}
+                            className="flex items-center gap-1 text-[10px] font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-full"
+                          >
+                            <Lock size={10} /> Bloqueado
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-2 px-3">
                       <div className="flex items-center justify-center gap-1.5">
@@ -130,7 +142,11 @@ export default async function TomadoresPage({
                         >
                           <Eye size={14} className="text-gray-500" />
                         </Link>
-                        <TomadorListActions tomadorId={owner.id} tomadorName={owner.name} />
+                        <TomadorListActions
+                          tomadorId={owner.id}
+                          tomadorName={owner.name}
+                          isLocked={!!(owner.lockedUntil && new Date(owner.lockedUntil) > new Date())}
+                        />
                       </div>
                     </td>
                   </tr>

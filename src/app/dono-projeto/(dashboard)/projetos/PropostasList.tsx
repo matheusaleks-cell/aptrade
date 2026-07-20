@@ -12,12 +12,16 @@ import {
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { updateSimulationStatus } from "@/lib/actions-simulations";
+import { getActionError } from "@/lib/safe-action-client";
 import { StatusBadge } from "@/components/StatusBadge";
 
 interface SavedSimulation {
   id: string;
   name: string;
   status: string;
+  investorStatus?: string | null;
+  ownerStatus?: string | null;
+  investor?: { id: string; name: string } | null;
   inputs: any;
   results: any[];
   description: string | null;
@@ -43,16 +47,20 @@ export function PropostasList({ simulations = [] }: { simulations: SavedSimulati
 
   async function handleDecision(id: string, status: "ACEITA" | "RECUSADA") {
     setDecidingId(id);
-    const res = await updateSimulationStatus(id, status);
+    const res = await updateSimulationStatus({ id, status });
     setDecidingId(null);
-    if (res?.error) {
-      toast.error(res.error);
+    const error = getActionError(res);
+    if (error) {
+      toast.error(error);
     } else {
-      toast.success(
-        status === "ACEITA"
-          ? "Proposta de projeto aceita! O projeto foi criado."
-          : "Proposta recusada."
-      );
+      const waitingForOtherSide = res?.data?.data?.waitingForOtherSide;
+      if (status === "RECUSADA") {
+        toast.success("Proposta recusada.");
+      } else if (waitingForOtherSide) {
+        toast.success("Você aceitou a proposta! Aguardando o aceite do investidor para o projeto ser criado.");
+      } else {
+        toast.success("Proposta de projeto aceita! O projeto foi criado.");
+      }
       router.refresh();
     }
   }
@@ -178,7 +186,9 @@ export function PropostasList({ simulations = [] }: { simulations: SavedSimulati
       <div className="space-y-4">
         {simulations.map((sim) => {
           const isExpanded = expandedSimIds.has(sim.id);
-          const isPending = sim.status === "ENVIADA";
+          const myStatus = sim.ownerStatus ?? sim.status;
+          const isPending = myStatus === "ENVIADA";
+          const waitingForInvestor = sim.status === "ENVIADA" && myStatus === "ACEITA" && sim.investor;
           return (
             <div
               key={sim.id}
@@ -192,7 +202,7 @@ export function PropostasList({ simulations = [] }: { simulations: SavedSimulati
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
-                  <StatusBadge status={sim.status} />
+                  <StatusBadge status={myStatus} />
                   <button
                     type="button"
                     onClick={() => toggleSim(sim.id)}
@@ -202,6 +212,12 @@ export function PropostasList({ simulations = [] }: { simulations: SavedSimulati
                   </button>
                 </div>
               </div>
+
+              {waitingForInvestor && (
+                <p className="text-[11px] text-amber-400 bg-amber-500/5 border border-amber-500/10 rounded-lg px-3 py-2">
+                  Você já aceitou esta proposta. Aguardando o aceite do investidor para iniciarmos a operação.
+                </p>
+              )}
 
               {isExpanded && (
                 <div className="space-y-4 text-xs animate-fade-in">

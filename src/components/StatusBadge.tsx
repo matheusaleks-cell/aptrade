@@ -33,6 +33,7 @@ const statusColors: Record<string, string> = {
   ENVIADA: "bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400",
   ACEITA: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400",
   RECUSADA: "bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400",
+  PROOF_SUBMITTED: "bg-purple-50 text-purple-600 dark:bg-purple-500/10 dark:text-purple-400",
 };
 
 const statusLabels: Record<string, string> = {
@@ -70,6 +71,7 @@ const statusLabels: Record<string, string> = {
   ENVIADA: "Enviada ao Cliente",
   ACEITA: "Aceita",
   RECUSADA: "Recusada",
+  PROOF_SUBMITTED: "Comprovante Enviado",
 };
 
 export function StatusBadge({ status }: { status: string }) {

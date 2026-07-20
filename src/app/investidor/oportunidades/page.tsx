@@ -5,6 +5,13 @@ import { formatBRL } from "@/lib/calculations";
 import Link from "next/link";
 import { TrendingUp, Users, Clock, ArrowRight, ShieldCheck, Target } from "lucide-react";
 
+const RISK_LABEL: Record<string, string> = { BAIXO: "Risco Baixo", MEDIO: "Risco Médio", ALTO: "Risco Alto" };
+const RISK_CLASS: Record<string, string> = {
+  BAIXO: "bg-emerald-500/10 text-emerald-500 border-emerald-500/20",
+  MEDIO: "bg-amber-500/10 text-amber-500 border-amber-500/20",
+  ALTO: "bg-red-500/10 text-red-500 border-red-500/20",
+};
+
 export default async function OportunidadesPage() {
   const session = await getSession();
   if (!session) redirect("/login");
@@ -67,6 +74,15 @@ export default async function OportunidadesPage() {
                   </div>
                   <span className="px-2.5 py-1 text-[10px] font-bold rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 uppercase tracking-wider">
                     {op.status === "OPEN" ? "Aberta" : "Captando"}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 mb-4">
+                  <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full border uppercase tracking-wider ${RISK_CLASS[op.riskLevel] ?? RISK_CLASS.MEDIO}`}>
+                    {RISK_LABEL[op.riskLevel] ?? "Risco Médio"}
+                  </span>
+                  <span className="px-2 py-0.5 text-[10px] font-bold rounded-full border border-gray-200 dark:border-white/[0.08] text-gray-500 dark:text-slate-400 uppercase tracking-wider">
+                    Rating do Tomador: {op.ownerRating}
                   </span>
                 </div>
 

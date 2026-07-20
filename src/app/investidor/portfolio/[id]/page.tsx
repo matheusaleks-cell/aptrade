@@ -1,11 +1,17 @@
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getOperationDetail } from "@/lib/actions";
+import { getProjectTimeline } from "@/lib/actions-timeline";
 import { formatBRL, calcNationalization } from "@/lib/calculations";
 import Link from "next/link";
 import { ArrowLeft, Package, FileText, Clock, Ship } from "lucide-react";
 import { ContractSign } from "./ContractSign";
 import { CargoPipeline } from "@/components/CargoPipeline";
+import { CancellationButton } from "./CancellationButton";
+import { InvestmentSettings } from "./InvestmentSettings";
+import { ProjectTimeline } from "@/components/ProjectTimeline";
+import { PaymentRequestsList } from "@/components/PaymentRequestsList";
+
 
 export default async function OperationDetailPage({
   params,
@@ -18,6 +24,9 @@ export default async function OperationDetailPage({
   const { id } = await params;
   const operation = await getOperationDetail(id);
   if (!operation) redirect("/investidor/portfolio");
+
+  const timelineRes = await getProjectTimeline(operation.project.id);
+  const timelineEvents = "data" in timelineRes && timelineRes.data ? timelineRes.data : [];
 
   const estimated = operation.importCosts.find((c) => !c.isActual);
   const actual = operation.importCosts.find((c) => c.isActual);
@@ -185,6 +194,18 @@ export default async function OperationDetailPage({
         )}
       </div>
 
+      {/* Cobranças */}
+      <PaymentRequestsList operationId={operation.id} />
+
+      {/* Linha do Tempo do Projeto */}
+      <div className="bg-white dark:glass-card-fintech rounded-[28px] border border-gray-200 dark:border-white/[0.03] p-6 shadow-2xl hover:border-[#F5C400]/20 transition-all duration-300 animate-fade-in-up delay-050">
+        <div className="flex items-center gap-2 mb-6 border-b border-white/5 pb-3">
+          <Clock size={14} className="text-slate-400" />
+          <h2 className="text-sm font-semibold text-white">Linha do Tempo do Projeto</h2>
+        </div>
+        <ProjectTimeline projectId={operation.project.id} events={timelineEvents} />
+      </div>
+
       {/* Passo a Passo da Carga */}
       <div className="bg-white dark:glass-card-fintech rounded-[28px] border border-gray-200 dark:border-white/[0.03] p-6 shadow-2xl hover:border-[#F5C400]/20 transition-all duration-300 animate-fade-in-up delay-150">
         <div className="flex items-center gap-2 mb-6 border-b border-white/5 pb-3">
@@ -274,30 +295,48 @@ export default async function OperationDetailPage({
             {operation.investments.map((inv) => (
               <div
                 key={inv.id}
-                className="flex items-center justify-between p-4 rounded-2xl border border-white/[0.03] bg-white/[0.015] hover:bg-white/[0.025] transition-all"
+                className="flex flex-col p-4 rounded-2xl border border-white/[0.03] bg-white/[0.015] hover:bg-white/[0.025] transition-all animate-fade-in"
               >
-                <div className="min-w-0 flex-1 pr-3">
-                  <p className="text-xs font-bold text-slate-200 truncate">
-                    Contrato - {inv.user.name}
-                  </p>
-                  <p className="text-[10px] text-slate-455 mt-1">
-                    {inv.contractSignedAt
-                      ? `Assinado em: ${new Date(inv.contractSignedAt).toLocaleDateString("pt-BR")}`
-                      : "Pendente de assinatura"}
-                  </p>
+                <div className="flex items-center justify-between">
+                  <div className="min-w-0 flex-1 pr-3">
+                    <p className="text-xs font-bold text-slate-200 truncate">
+                      Contrato - {inv.user.name}
+                    </p>
+                    <p className="text-[10px] text-slate-455 mt-1">
+                      {inv.contractSignedAt
+                        ? `Assinado em: ${new Date(inv.contractSignedAt).toLocaleDateString("pt-BR")}`
+                        : "Pendente de assinatura"}
+                    </p>
+                  </div>
+                  <ContractSign
+                    investmentId={inv.id}
+                    investorName={inv.user.name}
+                    alreadySigned={!!inv.contractSignedAt}
+                    signedAt={inv.contractSignedAt ? inv.contractSignedAt.toISOString() : null}
+                    contractDocumentId={inv.contractUrl}
+                  />
                 </div>
-                <ContractSign
+                <CancellationButton
                   investmentId={inv.id}
-                  investorName={inv.user.name}
-                  alreadySigned={!!inv.contractSignedAt}
-                  signedAt={inv.contractSignedAt ? inv.contractSignedAt.toISOString() : null}
-                  contractDocumentId={inv.contractUrl}
+                  withdrawalDeadline={inv.withdrawalDeadline ? inv.withdrawalDeadline.toISOString() : null}
                 />
               </div>
             ))}
+
           </div>
         )}
       </div>
+
+      {/* Configurações de Automação (mobile) */}
+      {operation.investments.map((inv) => (
+        <InvestmentSettings
+          key={inv.id}
+          investmentId={inv.id}
+          initialAutoReinvest={inv.autoReinvest}
+          initialNotifyTransit={inv.notifyTransit}
+          initialAutoRedeem={inv.autoRedeem}
+        />
+      ))}
 
     </div>
   );

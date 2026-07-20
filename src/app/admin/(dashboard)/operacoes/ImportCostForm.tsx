@@ -21,6 +21,7 @@ interface ImportCostFormProps {
     icmsRate: number;
     salesTaxRate: number;
     opExRate: number;
+    siscomexFixed: number;
   };
 }
 
@@ -73,7 +74,7 @@ export function ImportCostForm({ operationId, systemConfig }: ImportCostFormProp
       icmsFactor: 0.82,
       salesTaxRate: systemConfig?.salesTaxRate !== undefined ? systemConfig.salesTaxRate : 0.08,
       opExRate: systemConfig?.opExRate !== undefined ? systemConfig.opExRate : 0.15,
-      siscomexFixed: 154.23,
+      siscomexFixed: systemConfig?.siscomexFixed !== undefined ? systemConfig.siscomexFixed : 154.23,
       customsOpCost: 0,
       sellingPrice: undefined,
       isActual: false,

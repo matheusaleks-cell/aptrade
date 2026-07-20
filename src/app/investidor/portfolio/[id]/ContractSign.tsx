@@ -4,7 +4,7 @@ import { useState } from "react";
 import { signContract, getContractDocument } from "@/lib/actions";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
-import { Upload, FileText, CheckCircle2, X, Download, Clock } from "lucide-react";
+import { FileText, CheckCircle2, X, Download, Clock, ShieldCheck } from "lucide-react";
 
 interface ContractSignProps {
   investmentId: string;
@@ -14,14 +14,13 @@ interface ContractSignProps {
   contractDocumentId: string | null;
 }
 
-export function ContractSign({ investmentId, investorName, alreadySigned, signedAt, contractDocumentId }: ContractSignProps) {
+export function ContractSign({ investmentId, alreadySigned, signedAt, contractDocumentId }: ContractSignProps) {
   const router = useRouter();
   const [showModal, setShowModal] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [signing, setSigning] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [accepted, setAccepted] = useState(false);
-  const [fileName, setFileName] = useState<string | null>(null);
-  const [base64, setBase64] = useState<string | null>(null);
+  const [password, setPassword] = useState("");
 
   const handleDownloadContract = async () => {
     if (!contractDocumentId) return;
@@ -30,44 +29,36 @@ export function ContractSign({ investmentId, investorName, alreadySigned, signed
     setDownloading(false);
     if (!res || "error" in res || !res.data) { toast.error("Erro ao baixar contrato."); return; }
     const link = document.createElement("a");
-    link.href = res.data.base64Data;
+    link.href = res.data.downloadUrl || res.data.base64Data || "";
     link.download = res.data.name || "contrato.pdf";
+    if (res.data.downloadUrl) {
+      link.target = "_blank";
+    }
     link.click();
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 10 * 1024 * 1024) { toast.error("Arquivo excede 10 MB."); return; }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      setBase64(reader.result as string);
-      setFileName(file.name);
-    };
-    reader.readAsDataURL(file);
-    e.target.value = "";
-  };
-
-  const handleSign = async () => {
-    if (!base64 || !accepted) return;
-    setUploading(true);
-    const res = await signContract(investmentId, base64);
-    setUploading(false);
+  const handleSign = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!accepted || !password) return;
+    setSigning(true);
+    const res = await signContract(investmentId, password);
+    setSigning(false);
     if (res && "error" in res && res.error) { toast.error(res.error); return; }
     toast.success("Contrato assinado com sucesso!");
     setShowModal(false);
+    setPassword("");
+    setAccepted(false);
     router.refresh();
   };
 
   if (alreadySigned) {
     return (
       <div className="flex items-center gap-2 p-3 bg-emerald-500/5 border border-emerald-500/20 rounded-xl">
-        <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
+        <ShieldCheck size={14} className="text-emerald-400 shrink-0" />
         <div className="min-w-0">
-          <p className="text-xs font-bold text-emerald-400">Contrato Assinado</p>
+          <p className="text-xs font-bold text-emerald-400">Contrato Assinado Eletronicamente</p>
           <p className="text-[10px] text-slate-500 mt-0.5">
-            Assinado em {signedAt ? new Date(signedAt).toLocaleDateString("pt-BR") : "—"}
+            Assinado em {signedAt ? new Date(signedAt).toLocaleDateString("pt-BR") : "—"} · integridade verificável por hash SHA-256
           </p>
         </div>
       </div>
@@ -90,9 +81,9 @@ export function ContractSign({ investmentId, investorName, alreadySigned, signed
           onClick={handleDownloadContract}
           disabled={downloading}
           className="flex items-center gap-1.5 px-3 py-2 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-slate-300 font-bold text-xs rounded-xl transition-all cursor-pointer active:scale-95"
-          title="Baixar contrato"
+          title="Visualizar contrato"
         >
-          <Download size={12} /> {downloading ? "..." : "Baixar"}
+          <Download size={12} /> {downloading ? "..." : "Visualizar"}
         </button>
         <button
           onClick={() => setShowModal(true)}
@@ -108,36 +99,26 @@ export function ContractSign({ investmentId, investorName, alreadySigned, signed
             <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-[#F5C400] via-amber-500 to-[#DF9A00]" />
 
             <div className="flex justify-between items-center mb-5">
-              <h3 className="text-sm font-bold text-white uppercase tracking-wider">Assinar Contrato</h3>
+              <h3 className="text-sm font-bold text-white uppercase tracking-wider">Assinatura Eletrônica</h3>
               <button onClick={() => setShowModal(false)} className="p-1.5 hover:bg-white/5 rounded-lg text-slate-400 hover:text-white transition-colors cursor-pointer">
                 <X size={16} />
               </button>
             </div>
 
             <div className="p-3 bg-blue-500/5 border border-blue-500/20 rounded-xl mb-4">
-              <p className="text-xs text-blue-400 leading-relaxed">
-                <strong>1.</strong> Baixe o contrato usando o botão abaixo. <strong>2.</strong> Assine o documento. <strong>3.</strong> Faça upload do contrato assinado.
+              <p className="text-xs text-blue-400 leading-relaxed mb-2">
+                Revise o contrato antes de assinar. A assinatura fica registrada com data, hash de integridade do documento, IP e dispositivo utilizado.
               </p>
               <button
                 onClick={handleDownloadContract}
                 disabled={downloading}
-                className="mt-2 flex items-center gap-1.5 px-3 py-2 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 text-blue-400 font-bold text-xs rounded-lg transition-all cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-2 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 text-blue-400 font-bold text-xs rounded-lg transition-all cursor-pointer"
               >
-                <Download size={12} /> {downloading ? "Baixando..." : "Baixar Contrato Original"}
+                <Download size={12} /> {downloading ? "Abrindo..." : "Visualizar Contrato"}
               </button>
             </div>
 
-            <div className="space-y-4">
-              <label className="flex flex-col items-center justify-center p-6 border-2 border-dashed border-white/10 hover:border-[#F5C400]/30 rounded-2xl cursor-pointer transition-colors bg-white/[0.01]">
-                <Upload size={24} className="text-slate-400 mb-2" />
-                {fileName ? (
-                  <span className="text-xs font-bold text-[#F5C400]">{fileName}</span>
-                ) : (
-                  <span className="text-xs text-slate-400">Clique para enviar o contrato assinado</span>
-                )}
-                <input type="file" className="hidden" accept=".pdf,.png,.jpg,.jpeg" onChange={handleFileChange} />
-              </label>
-
+            <form onSubmit={handleSign} className="space-y-4">
               <label className="flex items-start gap-3 cursor-pointer select-none group">
                 <input
                   type="checkbox"
@@ -149,19 +130,33 @@ export function ContractSign({ investmentId, investorName, alreadySigned, signed
                   {accepted && <CheckCircle2 size={13} className="text-[#F5C400]" />}
                 </div>
                 <span className="text-xs text-slate-400 leading-relaxed">
-                  Confirmo que li, concordo com os termos do contrato de mútuo comercial e declaro que o documento enviado é uma cópia fiel do contrato assinado.
+                  Li e concordo com os termos do contrato de mútuo comercial acima.
                 </span>
               </label>
 
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                  Confirme sua senha para assinar
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Sua senha de acesso"
+                  className="w-full px-3.5 py-2.5 bg-black/30 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:border-[#F5C400]/50 transition-colors"
+                />
+              </div>
+
               <button
-                onClick={handleSign}
-                disabled={uploading || !base64 || !accepted}
+                type="submit"
+                disabled={signing || !accepted || !password}
                 className="w-full flex items-center justify-center gap-2 py-3 bg-gradient-to-r from-[#F5C400] to-[#DF9A00] text-black font-bold text-sm rounded-xl transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
                 <CheckCircle2 size={16} />
-                {uploading ? "Enviando..." : "Confirmar Assinatura"}
+                {signing ? "Assinando..." : "Confirmar Assinatura"}
               </button>
-            </div>
+            </form>
           </div>
         </div>
       )}

@@ -1,8 +1,24 @@
 import { getInvestorKyc } from "@/lib/actions";
 import { redirect } from "next/navigation";
 import { KycActions } from "./KycActions";
-import { ArrowLeft, FileCheck, AlertTriangle } from "lucide-react";
+import { ArrowLeft, FileCheck, AlertTriangle, Check, X } from "lucide-react";
 import Link from "next/link";
+
+const CHECKLIST_LABELS: Record<string, string> = {
+  documentoLegivel: "Documento legível e sem cortes",
+  fotoConfere: "Foto/selfie confere com o titular",
+  dadosConferem: "Dados batem com o cadastro",
+};
+
+function parseReviewNote(raw: string): { checklist?: Record<string, boolean>; note?: string; legacy?: string } {
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && "checklist" in parsed) return parsed;
+    return { legacy: raw };
+  } catch {
+    return { legacy: raw };
+  }
+}
 
 export default async function KycPage({
   params,
@@ -38,6 +54,46 @@ export default async function KycPage({
           {data.approved ? "Aprovado" : "Pendente"}
         </span>
       </div>
+
+      {data.cnpjCheck && (
+        <div
+          className={`rounded-xl border p-5 ${
+            data.cnpjCheck.companyNameMatches
+              ? "bg-emerald-50 border-emerald-200"
+              : "bg-red-50 border-red-200"
+          }`}
+        >
+          <div className="flex items-center gap-2 mb-3">
+            {data.cnpjCheck.companyNameMatches ? (
+              <FileCheck size={16} className="text-emerald-600" />
+            ) : (
+              <AlertTriangle size={16} className="text-red-600" />
+            )}
+            <h3 className="text-sm font-semibold text-gray-800">Verificação Cadastral (Receita Federal / BrasilAPI)</h3>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <div>
+              <p className="text-gray-400 font-medium mb-1">Razão social (cadastro)</p>
+              <p className="text-gray-800 font-semibold">{data.companyName || "—"}</p>
+            </div>
+            <div>
+              <p className="text-gray-400 font-medium mb-1">Razão social (Receita)</p>
+              <p className="text-gray-800 font-semibold">{data.cnpjCheck.apiCompanyName || "—"}</p>
+            </div>
+            <div>
+              <p className="text-gray-400 font-medium mb-1">Situação cadastral</p>
+              <p className={`font-semibold ${data.cnpjCheck.apiSituacaoCadastral === "ATIVA" ? "text-emerald-700" : "text-red-700"}`}>
+                {data.cnpjCheck.apiSituacaoCadastral || "—"}
+              </p>
+            </div>
+          </div>
+          {!data.cnpjCheck.companyNameMatches && (
+            <p className="text-xs text-red-700 font-medium mt-3">
+              ⚠ A razão social cadastrada não confere com a registrada na Receita Federal — confirme antes de aprovar.
+            </p>
+          )}
+        </div>
+      )}
 
       {data.kycDocuments.length === 0 ? (
         <div className="bg-white rounded-xl border border-gray-200 p-12 text-center">
@@ -111,12 +167,33 @@ export default async function KycPage({
                 )}
               </div>
 
-              {doc.reviewNote && (
-                <div className="p-3 bg-red-50 rounded-lg mb-4">
-                  <p className="text-xs font-medium text-red-600 mb-1">Observação</p>
-                  <p className="text-sm text-red-700">{doc.reviewNote}</p>
-                </div>
-              )}
+              {doc.reviewNote && (() => {
+                const parsed = parseReviewNote(doc.reviewNote);
+                return (
+                  <div className={`p-3 rounded-lg mb-4 ${doc.status === "REJECTED" ? "bg-red-50" : "bg-gray-50"}`}>
+                    <p className={`text-xs font-medium mb-2 ${doc.status === "REJECTED" ? "text-red-600" : "text-gray-500"}`}>
+                      Revisão do administrador
+                    </p>
+                    {parsed.legacy ? (
+                      <p className="text-sm text-red-700">{parsed.legacy}</p>
+                    ) : (
+                      <>
+                        {parsed.checklist && (
+                          <ul className="space-y-1 mb-2">
+                            {Object.entries(parsed.checklist).map(([key, value]) => (
+                              <li key={key} className="flex items-center gap-1.5 text-xs text-gray-700">
+                                {value ? <Check size={12} className="text-emerald-600" /> : <X size={12} className="text-red-500" />}
+                                {CHECKLIST_LABELS[key] || key}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {parsed.note && <p className="text-sm text-gray-700">{parsed.note}</p>}
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
 
               {doc.status === "PENDING" && (
                 <KycActions documentId={doc.id} />

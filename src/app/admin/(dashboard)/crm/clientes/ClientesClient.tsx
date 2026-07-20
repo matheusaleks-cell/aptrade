@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createCustomer, updateCustomer, deleteCustomer } from "@/lib/actions-crm";
+import { getActionError } from "@/lib/safe-action-client";
 import { formatBRL } from "@/lib/calculations";
 import { StatusBadge } from "@/components/StatusBadge";
 import { toast } from "sonner";
@@ -59,7 +60,8 @@ export function ClientesClient({
     fd.forEach((v, k) => { if (v) data[k] = v as string; });
     const res = await createCustomer(data as any);
     setLoading(false);
-    if (res && "error" in res) { toast.error(res.error); return; }
+    const error = getActionError(res);
+    if (error) { toast.error(error); return; }
     toast.success("Cliente cadastrado!");
     setShowForm(false);
     router.refresh();
@@ -67,8 +69,9 @@ export function ClientesClient({
 
   async function handleDelete(id: string) {
     if (!confirm("Excluir este cliente?")) return;
-    const res = await deleteCustomer(id);
-    if (res && "error" in res) { toast.error(res.error); return; }
+    const res = await deleteCustomer({ id });
+    const error = getActionError(res);
+    if (error) { toast.error(error); return; }
     toast.success("Cliente excluído.");
     router.refresh();
   }
@@ -104,31 +107,33 @@ export function ClientesClient({
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-sm font-semibold text-gray-700">Novo Cliente</h3>
-            <button
-              type="button"
-              onClick={() => {
-                const rand = Math.random().toString(36).slice(2, 7).toUpperCase();
-                const form = document.querySelector("form") as HTMLFormElement | null;
-                if (form) {
-                  const setVal = (name: string, val: string) => {
-                    const el = form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
-                    if (el) el.value = val;
-                  };
-                  setVal("name", "Comprador de Teste " + rand);
-                  setVal("cpfCnpj", "32.091.234/0001-90");
-                  setVal("type", "B2B");
-                  setVal("email", `teste.comprador.${rand.toLowerCase()}@aptrade.com.br`);
-                  setVal("phone", "(11) 98888-7777");
-                  setVal("state", "SP");
-                  setVal("city", "São Paulo");
-                  setVal("address", "Av. Nações Unidas, 12901");
-                  setVal("category", "Componentes Industriais");
-                }
-              }}
-              className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-medium transition-colors"
-            >
-              Preencher Teste
-            </button>
+            {process.env.NODE_ENV !== "production" && (
+              <button
+                type="button"
+                onClick={() => {
+                  const rand = Math.random().toString(36).slice(2, 7).toUpperCase();
+                  const form = document.querySelector("form") as HTMLFormElement | null;
+                  if (form) {
+                    const setVal = (name: string, val: string) => {
+                      const el = form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
+                      if (el) el.value = val;
+                    };
+                    setVal("name", "Comprador de Teste " + rand);
+                    setVal("cpfCnpj", "32.091.234/0001-90");
+                    setVal("type", "B2B");
+                    setVal("email", `teste.comprador.${rand.toLowerCase()}@aptrade.com.br`);
+                    setVal("phone", "(11) 98888-7777");
+                    setVal("state", "SP");
+                    setVal("city", "São Paulo");
+                    setVal("address", "Av. Nações Unidas, 12901");
+                    setVal("category", "Componentes Industriais");
+                  }
+                }}
+                className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-medium transition-colors"
+              >
+                Preencher Teste
+              </button>
+            )}
           </div>
           <form onSubmit={handleCreate} className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <input name="name" required placeholder="Nome *" className="px-3 py-2 border border-gray-300 rounded-lg text-sm" />

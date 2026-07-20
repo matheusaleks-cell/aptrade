@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { createWithdrawalRequest } from "@/lib/actions";
 import { formatBRL } from "@/lib/calculations";
+import { getActionError } from "@/lib/safe-action-client";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { Banknote, Clock, CheckCircle2, XCircle, AlertTriangle, CreditCard, Send } from "lucide-react";
@@ -40,10 +41,11 @@ export function SaquesClient({ withdrawals, availableBalance, pixKey }: SaquesCl
     e.preventDefault();
     if (numericAmount <= 0) return;
     setLoading(true);
-    const result = await createWithdrawalRequest(numericAmount);
+    const result = await createWithdrawalRequest({ amount: numericAmount });
     setLoading(false);
-    if (result && "error" in result && result.error) {
-      toast.error(result.error);
+    const error = getActionError(result);
+    if (error) {
+      toast.error(error);
       return;
     }
     toast.success("Solicitação de saque enviada!");

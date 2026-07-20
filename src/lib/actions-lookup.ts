@@ -1,6 +1,7 @@
 "use server";
 
 import { getSession } from "./auth";
+import { cnpj as cnpjValidator } from "cpf-cnpj-validator";
 
 // ==================== LOOKUPS EXTERNOS (CEP / CNPJ) ====================
 // Disponivel para qualquer usuario autenticado (investidor, tomador, admin)
@@ -56,6 +57,7 @@ export interface CnpjResult {
   state: string;
   phone: string;
   email: string;
+  situacaoCadastral: string;
 }
 
 export async function lookupCnpj(rawCnpj: string): Promise<{ data?: CnpjResult; error?: string }> {
@@ -64,6 +66,7 @@ export async function lookupCnpj(rawCnpj: string): Promise<{ data?: CnpjResult; 
 
   const cnpj = rawCnpj.replace(/\D/g, "");
   if (cnpj.length !== 14) return { error: "CNPJ deve ter 14 digitos." };
+  if (!cnpjValidator.isValid(cnpj)) return { error: "CNPJ invalido (digito verificador nao confere)." };
 
   try {
     const res = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`, {
@@ -86,6 +89,7 @@ export async function lookupCnpj(rawCnpj: string): Promise<{ data?: CnpjResult; 
         state: json.uf || "",
         phone: json.ddd_telefone_1 || "",
         email: json.email || "",
+        situacaoCadastral: json.descricao_situacao_cadastral || "",
       },
     };
   } catch {

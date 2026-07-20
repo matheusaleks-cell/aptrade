@@ -1,5 +1,6 @@
 import { getSalesOrders } from "@/lib/actions-sales";
 import { getCustomers } from "@/lib/actions-crm";
+import { getActionError } from "@/lib/safe-action-client";
 import { VendasClient } from "./VendasClient";
 
 export default async function VendasPage({
@@ -13,13 +14,14 @@ export default async function VendasPage({
   const status = params.status || "";
 
   const [ordersResult, customersResult] = await Promise.all([
-    getSalesOrders(page, 20, search, status),
-    getCustomers(1, 200, "", ""),
+    getSalesOrders({ page, limit: 20, search, status }),
+    getCustomers({ page: 1, limit: 200, search: "", type: "" }),
   ]);
 
-  if ("error" in ordersResult) return <p className="p-6 text-red-500">{ordersResult.error}</p>;
+  const ordersError = getActionError(ordersResult);
+  if (ordersError) return <p className="p-6 text-red-500">{ordersError}</p>;
 
-  const customers = "error" in customersResult ? [] : customersResult.data;
+  const customers = customersResult?.data?.data ?? [];
 
   return (
     <div className="space-y-6">
@@ -28,8 +30,8 @@ export default async function VendasPage({
         <p className="text-sm text-gray-500 mt-1">Gestão de pedidos de venda de mercadorias</p>
       </div>
       <VendasClient
-        orders={ordersResult.data}
-        total={ordersResult.total}
+        orders={ordersResult?.data?.data ?? []}
+        total={ordersResult?.data?.total ?? 0}
         page={page}
         search={search}
         statusFilter={status}

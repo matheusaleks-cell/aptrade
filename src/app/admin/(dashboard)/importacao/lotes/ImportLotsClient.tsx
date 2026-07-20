@@ -4,8 +4,10 @@ import { useState } from "react";
 import {
   createImportLot,
   updateLotStatus,
+  updateLotContractedRate,
   deleteImportLot,
 } from "@/lib/actions-import-lots";
+import { getActionError } from "@/lib/safe-action-client";
 import { formatBRL } from "@/lib/calculations";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useRouter } from "next/navigation";
@@ -34,9 +36,13 @@ interface ImportLot {
   fobValue: number;
   freight: number;
   insurance: number;
+  exchangeRate: number;
+  contractedRate: number | null;
   totalCostNationalized: number;
   status: string;
   progress: number;
+  expectedMarginPct: number | null;
+  realizedMarginPct: number | null;
   createdAt: string | Date;
 }
 
@@ -65,6 +71,24 @@ export function ImportLotsClient({
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [editingRateId, setEditingRateId] = useState<string | null>(null);
+  const [rateInput, setRateInput] = useState("");
+
+  async function handleSaveContractedRate(id: string) {
+    const value = parseFloat(rateInput.replace(",", "."));
+    if (!value || value <= 0) {
+      setMessage({ type: "error", text: "Câmbio contratado inválido." });
+      return;
+    }
+    const result = await updateLotContractedRate({ id, contractedRate: value });
+    const error = getActionError(result);
+    if (error) {
+      setMessage({ type: "error", text: error });
+    } else {
+      setEditingRateId(null);
+      router.refresh();
+    }
+  }
 
   // Pipeline counts
   const pipelineCounts = STATUS_ORDER.map((status) => ({
@@ -84,13 +108,27 @@ export function ImportLotsClient({
     setLoading(true);
     setMessage(null);
     const formData = new FormData(e.currentTarget);
-    const result = await createImportLot(formData);
-    if (result?.error) {
-      setMessage({ type: "error", text: result.error });
+    const result = await createImportLot({
+      operationId: formData.get("operationId") as string,
+      supplierId: (formData.get("supplierId") as string) || null,
+      countryOrigin: (formData.get("countryOrigin") as string) || null,
+      quantityItems: parseInt(formData.get("quantityItems") as string) || 0,
+      fobValue: parseFloat(formData.get("fobValue") as string) || 0,
+      freight: parseFloat(formData.get("freight") as string) || 0,
+      insurance: parseFloat(formData.get("insurance") as string) || 0,
+      exchangeRate: parseFloat(formData.get("exchangeRate") as string) || 5.0,
+      expectedMarginPct: formData.get("expectedMarginPct")
+        ? parseFloat(formData.get("expectedMarginPct") as string)
+        : null,
+      notes: (formData.get("notes") as string) || null,
+    });
+    const error = getActionError(result);
+    if (error) {
+      setMessage({ type: "error", text: error });
     } else {
       setMessage({
         type: "success",
-        text: `Lote ${result.data?.batchCode} criado com sucesso!`,
+        text: `Lote ${result?.data?.data?.batchCode} criado com sucesso!`,
       });
       setShowForm(false);
       router.refresh();
@@ -100,9 +138,10 @@ export function ImportLotsClient({
 
   async function handleAdvanceStatus(id: string, nextStatus: string) {
     setMessage(null);
-    const result = await updateLotStatus(id, nextStatus);
-    if (result?.error) {
-      setMessage({ type: "error", text: result.error });
+    const result = await updateLotStatus({ id, newStatus: nextStatus });
+    const error = getActionError(result);
+    if (error) {
+      setMessage({ type: "error", text: error });
     } else {
       router.refresh();
     }
@@ -110,9 +149,10 @@ export function ImportLotsClient({
 
   async function handleDelete(id: string, batchCode: string) {
     if (!confirm(`Excluir lote "${batchCode}"?`)) return;
-    const result = await deleteImportLot(id);
-    if (result?.error) {
-      setMessage({ type: "error", text: result.error });
+    const result = await deleteImportLot({ id });
+    const error = getActionError(result);
+    if (error) {
+      setMessage({ type: "error", text: error });
     } else {
       setMessage({ type: "success", text: "Lote removido." });
       router.refresh();
@@ -274,6 +314,8 @@ export function ImportLotsClient({
                   <th className="text-left py-2 px-3 font-medium text-gray-500">Pais</th>
                   <th className="text-center py-2 px-3 font-medium text-gray-500">Qtd</th>
                   <th className="text-right py-2 px-3 font-medium text-gray-500">Custo Total</th>
+                  <th className="text-center py-2 px-3 font-medium text-gray-500">Margem Prev./Real.</th>
+                  <th className="text-center py-2 px-3 font-medium text-gray-500">Câmbio Est./Contrat.</th>
                   <th className="text-center py-2 px-3 font-medium text-gray-500">Status</th>
                   <th className="text-center py-2 px-3 font-medium text-gray-500">Acoes</th>
                 </tr>
@@ -303,6 +345,69 @@ export function ImportLotsClient({
                       </td>
                       <td className="py-2 px-3 text-right font-medium text-gray-700">
                         {formatBRL(lot.totalCostNationalized)}
+                      </td>
+                      <td className="py-2 px-3 text-center text-xs">
+                        <span className="text-gray-500">
+                          {lot.expectedMarginPct != null ? `${lot.expectedMarginPct.toFixed(1)}%` : "—"}
+                        </span>
+                        {" / "}
+                        <span
+                          className={
+                            lot.realizedMarginPct == null
+                              ? "text-gray-400"
+                              : lot.realizedMarginPct >= (lot.expectedMarginPct ?? 0)
+                              ? "text-emerald-600 font-semibold"
+                              : "text-red-500 font-semibold"
+                          }
+                        >
+                          {lot.realizedMarginPct != null ? `${lot.realizedMarginPct.toFixed(1)}%` : "—"}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 text-center text-xs">
+                        {editingRateId === lot.id ? (
+                          <div className="flex items-center justify-center gap-1">
+                            <input
+                              type="number"
+                              step="0.01"
+                              min={0}
+                              autoFocus
+                              value={rateInput}
+                              onChange={(e) => setRateInput(e.target.value)}
+                              className="w-20 px-1.5 py-1 border border-gray-300 rounded text-xs"
+                            />
+                            <button
+                              onClick={() => handleSaveContractedRate(lot.id)}
+                              className="text-emerald-600 hover:text-emerald-700"
+                              title="Salvar"
+                            >
+                              <CheckCircle size={14} />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => {
+                              setEditingRateId(lot.id);
+                              setRateInput(String(lot.contractedRate ?? lot.exchangeRate));
+                              setMessage(null);
+                            }}
+                            title="Clique para informar o câmbio efetivamente contratado"
+                            className="hover:underline"
+                          >
+                            <span className="text-gray-500">{lot.exchangeRate.toFixed(2)}</span>
+                            {" / "}
+                            <span
+                              className={
+                                lot.contractedRate == null
+                                  ? "text-gray-400"
+                                  : lot.contractedRate <= lot.exchangeRate
+                                  ? "text-emerald-600 font-semibold"
+                                  : "text-red-500 font-semibold"
+                              }
+                            >
+                              {lot.contractedRate != null ? lot.contractedRate.toFixed(2) : "—"}
+                            </span>
+                          </button>
+                        )}
                       </td>
                       <td className="py-2 px-3 text-center">
                         <div className="space-y-1">

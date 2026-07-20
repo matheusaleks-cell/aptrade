@@ -2,6 +2,7 @@
 
 import { prisma } from "./prisma";
 import { getSession } from "./auth";
+import { getSystemConfig } from "./actions";
 import { revalidatePath } from "next/cache";
 
 // ==================== ADMIN - FINANCIAL PANEL ====================
@@ -247,15 +248,18 @@ export async function getFinancialCashFlow() {
   const session = await getSession();
   if (!session || session.role !== "ADMIN") return { error: "Nao autorizado." };
 
-  const cycles = await prisma.operationCycle.findMany({
-    include: {
-      operation: {
-        include: {
-          importCosts: true,
+  const [cycles, config] = await Promise.all([
+    prisma.operationCycle.findMany({
+      include: {
+        operation: {
+          include: {
+            importCosts: true,
+          },
         },
       },
-    },
-  });
+    }),
+    getSystemConfig(),
+  ]);
 
   let custoTotal = 0;
   let totalRevenue = 0;
@@ -270,10 +274,12 @@ export async function getFinancialCashFlow() {
     lucroInvestidores += cycle.investorShare;
     lucroEmpresa += cycle.companyShare;
 
-    // Tax is approximately 8% of gross revenue
-    impostos += cycle.grossRevenue * 0.08;
-    // Operational expense is approximately 15% of gross revenue
-    operacional += cycle.grossRevenue * 0.15;
+    // Impostos e despesas operacionais usando as aliquotas do snapshot histórico ou fallback para as vigentes
+    const salesTaxRate = cycle.appliedSalesTaxRate ?? config.salesTaxRate;
+    const opExRate = cycle.appliedOpExRate ?? config.opExRate;
+    impostos += cycle.grossRevenue * salesTaxRate;
+    operacional += cycle.grossRevenue * opExRate;
+
   }
 
   return {

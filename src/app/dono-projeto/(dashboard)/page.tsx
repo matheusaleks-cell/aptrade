@@ -1,6 +1,7 @@
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getMyOwnedProjects } from "@/lib/actions-project-owner";
+import { getMyAccountPrefs } from "@/lib/actions-account";
 import { formatBRL } from "@/lib/calculations";
 import {
   FolderOpen,
@@ -27,6 +28,10 @@ export default async function ProjectOwnerDashboard() {
 
   const res = await getMyOwnedProjects();
   const projects = "data" in res && res.data ? res.data : [];
+
+  const prefsRes = await getMyAccountPrefs();
+  const hideBalances = "data" in prefsRes && prefsRes.data ? prefsRes.data.hideBalances : false;
+  const money = (value: number) => (hideBalances ? "R$ ••••••" : formatBRL(value));
 
   // Busca perfil completo para mostrar checklist de onboarding
   const userProfile = await prisma.user.findUnique({
@@ -234,7 +239,7 @@ export default async function ProjectOwnerDashboard() {
           <div className="flex items-center gap-2 text-slate-400 text-xs font-bold uppercase tracking-wider mb-2">
             <TrendingUp size={14} className="text-[#F5C400]" /> Faturamento Total
           </div>
-          <p className="text-xl font-black text-white">{formatBRL(totalGrossRevenue)}</p>
+          <p className="text-xl font-black text-white">{money(totalGrossRevenue)}</p>
           <p className="text-[10px] text-slate-500 mt-1">Acumulado dos ciclos concluídos</p>
         </div>
 
@@ -243,7 +248,7 @@ export default async function ProjectOwnerDashboard() {
           <div className="flex items-center gap-2 text-slate-400 text-xs font-bold uppercase tracking-wider mb-2">
             <ShieldCheck size={14} className="text-emerald-400" /> Sua Fatia Recebida
           </div>
-          <p className="text-xl font-black text-white">{formatBRL(totalCompanyShare)}</p>
+          <p className="text-xl font-black text-white">{money(totalCompanyShare)}</p>
           <p className="text-[10px] text-slate-500 mt-1">Líquido gerado para sua empresa</p>
         </div>
 

@@ -2,6 +2,7 @@
 
 import { confirmInvestment, cancelInvestment, uploadContractForInvestor } from "@/lib/actions";
 import { formatBRL } from "@/lib/calculations";
+import { getActionError } from "@/lib/safe-action-client";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -29,18 +30,20 @@ export function AportesClient({ investments }: { investments: Investment[] }) {
 
   const handleConfirm = async (id: string) => {
     setLoading(id);
-    const res = await confirmInvestment(id);
+    const res = await confirmInvestment({ investmentId: id });
     setLoading(null);
-    if (res?.error) { toast.error(res.error); return; }
+    const error = getActionError(res);
+    if (error) { toast.error(error); return; }
     toast.success("Aporte confirmado!");
     router.refresh();
   };
 
   const handleCancel = async (id: string) => {
     setLoading(id);
-    const res = await cancelInvestment(id);
+    const res = await cancelInvestment({ investmentId: id });
     setLoading(null);
-    if (res?.error) { toast.error(res.error); return; }
+    const error = getActionError(res);
+    if (error) { toast.error(error); return; }
     toast.success("Aporte cancelado.");
     router.refresh();
   };

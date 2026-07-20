@@ -6,6 +6,7 @@ import {
   updateSupplier,
   deleteSupplier,
 } from "@/lib/actions-suppliers";
+import { getActionError } from "@/lib/safe-action-client";
 import { useRouter } from "next/navigation";
 import {
   Truck,
@@ -55,9 +56,19 @@ export function SuppliersClient({
     setLoading(true);
     setMessage(null);
     const formData = new FormData(e.currentTarget);
-    const result = await createSupplier(formData);
-    if (result?.error) {
-      setMessage({ type: "error", text: result.error });
+    const result = await createSupplier({
+      name: formData.get("name") as string,
+      country: formData.get("country") as string,
+      contactName: (formData.get("contactName") as string) || null,
+      contactEmail: (formData.get("contactEmail") as string) || null,
+      contactPhone: (formData.get("contactPhone") as string) || null,
+      bankDetails: (formData.get("bankDetails") as string) || null,
+      rating: parseInt(formData.get("rating") as string) || 5,
+      notes: (formData.get("notes") as string) || null,
+    });
+    const error = getActionError(result);
+    if (error) {
+      setMessage({ type: "error", text: error });
     } else {
       setMessage({ type: "success", text: "Fornecedor criado com sucesso!" });
       setShowForm(false);
@@ -68,9 +79,10 @@ export function SuppliersClient({
 
   async function handleDelete(id: string, name: string) {
     if (!confirm(`Excluir fornecedor "${name}"?`)) return;
-    const result = await deleteSupplier(id);
-    if (result?.error) {
-      setMessage({ type: "error", text: result.error });
+    const result = await deleteSupplier({ id });
+    const error = getActionError(result);
+    if (error) {
+      setMessage({ type: "error", text: error });
     } else {
       setMessage({ type: "success", text: "Fornecedor removido." });
       router.refresh();
@@ -95,7 +107,8 @@ export function SuppliersClient({
     if (!editingId) return;
     setLoading(true);
     setMessage(null);
-    const result = await updateSupplier(editingId, {
+    const result = await updateSupplier({
+      id: editingId,
       name: editData.name || undefined,
       country: editData.country || undefined,
       contactName: editData.contactName || null,
@@ -105,8 +118,9 @@ export function SuppliersClient({
       rating: editData.rating ?? undefined,
       notes: editData.notes || null,
     });
-    if (result?.error) {
-      setMessage({ type: "error", text: result.error });
+    const error = getActionError(result);
+    if (error) {
+      setMessage({ type: "error", text: error });
     } else {
       setMessage({ type: "success", text: "Fornecedor atualizado." });
       setEditingId(null);
@@ -170,30 +184,32 @@ export function SuppliersClient({
             <h3 className="text-sm font-semibold text-gray-700 font-bold">
               Cadastrar Fornecedor
             </h3>
-            <button
-              type="button"
-              onClick={() => {
-                const rand = Math.random().toString(36).slice(2, 7).toUpperCase();
-                const form = document.querySelector("form") as HTMLFormElement | null;
-                if (form) {
-                  const setVal = (name: string, val: string) => {
-                    const el = form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
-                    if (el) el.value = val;
-                  };
-                  setVal("name", "Vezir International Group " + rand);
-                  setVal("country", "Turquia");
-                  setVal("contactName", "Ahmet Vezir");
-                  setVal("contactEmail", `ahmet.${rand.toLowerCase()}@vezir.com.tr`);
-                  setVal("contactPhone", "+90 212 555 4321");
-                  setVal("rating", "5");
-                  setVal("bankDetails", "Ziraat Bank, SWIFT: TCZITR2A, IBAN: TR980001000000001234567890");
-                  setVal("notes", "Fornecedor parceiro de longa data em Istambul.");
-                }
-              }}
-              className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-medium transition-colors"
-            >
-              Preencher Teste
-            </button>
+            {process.env.NODE_ENV !== "production" && (
+              <button
+                type="button"
+                onClick={() => {
+                  const rand = Math.random().toString(36).slice(2, 7).toUpperCase();
+                  const form = document.querySelector("form") as HTMLFormElement | null;
+                  if (form) {
+                    const setVal = (name: string, val: string) => {
+                      const el = form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
+                      if (el) el.value = val;
+                    };
+                    setVal("name", "Vezir International Group " + rand);
+                    setVal("country", "Turquia");
+                    setVal("contactName", "Ahmet Vezir");
+                    setVal("contactEmail", `ahmet.${rand.toLowerCase()}@vezir.com.tr`);
+                    setVal("contactPhone", "+90 212 555 4321");
+                    setVal("rating", "5");
+                    setVal("bankDetails", "Ziraat Bank, SWIFT: TCZITR2A, IBAN: TR980001000000001234567890");
+                    setVal("notes", "Fornecedor parceiro de longa data em Istambul.");
+                  }
+                }}
+                className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-medium transition-colors"
+              >
+                Preencher Teste
+              </button>
+            )}
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>

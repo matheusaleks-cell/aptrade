@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { createProject } from "@/lib/actions";
+import { getActionError } from "@/lib/safe-action-client";
 import { Plus } from "lucide-react";
 import { PercentInput } from "@/components/inputs/PercentInput";
 
@@ -16,10 +17,20 @@ export function ProjectForm() {
     setMessage(null);
 
     const formData = new FormData(e.currentTarget);
-    const result = await createProject(formData);
+    const result = await createProject({
+      name: formData.get("name") as string,
+      description: (formData.get("description") as string) || undefined,
+      productCategory: formData.get("productCategory") as string,
+      maxCycles: parseInt(formData.get("maxCycles") as string) || 1,
+      profitSplitPct: parseFloat(formData.get("profitSplitPct") as string) || 0.5,
+      payoutRule: (formData.get("payoutRule") as string) || "AT_SETTLEMENT",
+      riskLevel: (formData.get("riskLevel") as string) as "BAIXO" | "MEDIO" | "ALTO",
+      ownerRating: (formData.get("ownerRating") as string) as "A" | "B" | "C" | "D" | "E",
+    });
 
-    if (result && "error" in result) {
-      setMessage({ type: "error", text: result.error ?? "Erro desconhecido" });
+    const error = getActionError(result);
+    if (error) {
+      setMessage({ type: "error", text: error });
     } else {
       setMessage({ type: "success", text: "Projeto criado com sucesso!" });
       (e.target as HTMLFormElement).reset();
@@ -56,13 +67,15 @@ export function ProjectForm() {
     <div className="bg-white rounded-xl border border-gray-200 p-6">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-sm font-semibold text-gray-700">Novo Projeto</h3>
-        <button
-          type="button"
-          onClick={handleAutofill}
-          className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-medium transition-colors"
-        >
-          Preencher Teste
-        </button>
+        {process.env.NODE_ENV !== "production" && (
+          <button
+            type="button"
+            onClick={handleAutofill}
+            className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-md text-xs font-medium transition-colors"
+          >
+            Preencher Teste
+          </button>
+        )}
       </div>
 
       {message && (
@@ -143,6 +156,39 @@ export function ProjectForm() {
           >
             <option value="AT_SETTLEMENT">Liquidar no Encerramento</option>
             <option value="REINVEST">Reinvestir Automaticamente</option>
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Nível de Risco
+          </label>
+          <select
+            name="riskLevel"
+            defaultValue="MEDIO"
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          >
+            <option value="BAIXO">Baixo</option>
+            <option value="MEDIO">Médio</option>
+            <option value="ALTO">Alto</option>
+          </select>
+          <p className="text-xs text-gray-400 mt-1">Usado para bloquear aporte incompatível com o perfil do investidor.</p>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Rating do Tomador
+          </label>
+          <select
+            name="ownerRating"
+            defaultValue="C"
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          >
+            <option value="A">A</option>
+            <option value="B">B</option>
+            <option value="C">C</option>
+            <option value="D">D</option>
+            <option value="E">E</option>
           </select>
         </div>
 

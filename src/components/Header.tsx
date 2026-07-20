@@ -4,6 +4,8 @@ import { Bell, Search, DollarSign, TrendingUp, Package, BarChart3 } from "lucide
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
+import { getUsdBrlRate } from "@/lib/exchange";
+
 interface HeaderProps {
   userName: string;
   role?: "INVESTOR" | "ADMIN" | "PROJECT_OWNER";
@@ -25,9 +27,8 @@ export function Header({ userName, role = "INVESTOR", unreadNotifications = 0, i
       setUsd(indicators.usdRate);
       return;
     }
-    fetch("https://economia.awesomeapi.com.br/json/last/USD-BRL")
-      .then((r) => r.json())
-      .then((d) => setUsd(parseFloat(d.USDBRL?.bid || "0")))
+    getUsdBrlRate()
+      .then((rate) => setUsd(rate))
       .catch(() => setUsd(5.65));
   }, [indicators?.usdRate]);
 

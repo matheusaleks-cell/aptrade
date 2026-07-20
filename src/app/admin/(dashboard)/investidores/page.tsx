@@ -1,7 +1,8 @@
 import { getInvestorsAdmin } from "@/lib/actions-investors";
+import { getActionError } from "@/lib/safe-action-client";
 import { formatBRL } from "@/lib/calculations";
 import Link from "next/link";
-import { Users, Eye, ShieldCheck, Trash2, UserPlus } from "lucide-react";
+import { Users, Eye, ShieldCheck, Trash2, UserPlus, Lock } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
 import { InvestorListActions } from "./InvestorListActions";
 import { FilterBar } from "@/components/FilterBar";
@@ -15,19 +16,20 @@ export default async function InvestidoresPage({
   const page = parseInt(sp.page || "1", 10);
   const search = sp.search || "";
 
-  const result = await getInvestorsAdmin(page, 15, search);
+  const result = await getInvestorsAdmin({ page, limit: 15, search });
+  const error = getActionError(result);
 
-  if ("error" in result && result.error) {
+  if (error) {
     return (
       <div className="p-6 text-red-600">
-        Erro: {result.error}
+        Erro: {error}
       </div>
     );
   }
 
-  const investors = result.data ?? [];
-  const total = result.total ?? 0;
-  const totalPages = result.totalPages ?? 1;
+  const investors = result?.data?.data ?? [];
+  const total = result?.data?.total ?? 0;
+  const totalPages = result?.data?.totalPages ?? 1;
 
   return (
     <div className="space-y-6">
@@ -91,7 +93,17 @@ export default async function InvestidoresPage({
                     <td className="py-2 px-3 text-gray-600">{inv.email}</td>
                     <td className="py-2 px-3 text-gray-600">{inv.cpfCnpj || "-"}</td>
                     <td className="py-2 px-3 text-center">
-                      <StatusBadge status={inv.approved ? "APPROVED" : "PENDING"} />
+                      <div className="flex items-center justify-center gap-1.5">
+                        <StatusBadge status={inv.approved ? "APPROVED" : "PENDING"} />
+                        {inv.lockedUntil && new Date(inv.lockedUntil) > new Date() && (
+                          <span
+                            title={`Bloqueado até ${new Date(inv.lockedUntil).toLocaleString("pt-BR")}`}
+                            className="flex items-center gap-1 text-[10px] font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-full"
+                          >
+                            <Lock size={10} /> Bloqueado
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-2 px-3 text-center text-gray-600">
                       {inv.projectsCount}
@@ -115,7 +127,11 @@ export default async function InvestidoresPage({
                         >
                           <ShieldCheck size={14} className="text-emerald-600" />
                         </Link>
-                        <InvestorListActions investorId={inv.id} investorName={inv.name} />
+                        <InvestorListActions
+                          investorId={inv.id}
+                          investorName={inv.name}
+                          isLocked={!!(inv.lockedUntil && new Date(inv.lockedUntil) > new Date())}
+                        />
                       </div>
                     </td>
                   </tr>

@@ -1,9 +1,17 @@
 import { getMyCompanyDocuments } from "@/lib/actions-project-owner";
+import { getSystemConfig } from "@/lib/actions";
+import { parseDocCategories } from "@/lib/doc-categories";
 import { DocumentosClient } from "./DocumentosClient";
 
 export default async function ProjectOwnerDocumentosPage() {
-  const res = await getMyCompanyDocuments();
+  const [res, systemConfig] = await Promise.all([getMyCompanyDocuments(), getSystemConfig()]);
   const documents = "data" in res && res.data ? res.data : [];
+  const categories = parseDocCategories(systemConfig.ownerDocCategories, [
+    "Contrato Social",
+    "Comprovante de Endereço",
+    "Societário",
+    "Outros",
+  ]);
 
   return (
     <div className="space-y-6 pb-12 max-w-4xl mx-auto">
@@ -14,7 +22,7 @@ export default async function ProjectOwnerDocumentosPage() {
         </p>
       </div>
 
-      <DocumentosClient documents={documents} />
+      <DocumentosClient documents={documents} categories={categories} />
     </div>
   );
 }

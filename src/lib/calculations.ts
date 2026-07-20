@@ -189,12 +189,35 @@ export function formatPercent(value: number): string {
   return (value * 100).toFixed(2) + "%";
 }
 
+// Separa um valor em BRL em parte inteira e decimal para tipografia "de luxo"
+// (fonte maior na parte inteira, menor na decimal) - fonte unica usada por
+// MoneyDisplay, StatCard e StatementContainer.
+function splitFormatted(formatted: string): { int: string; dec: string } {
+  const clean = formatted.replace("R$", "").replace(/\s/g, " ").trim();
+  const parts = clean.split(",");
+  return { int: parts[0], dec: parts[1] ? `,${parts[1]}` : "" };
+}
+
+export function splitBRL(value: number): { int: string; dec: string } {
+  return splitFormatted(formatBRL(Math.abs(value)));
+}
+
+// Igual a splitBRL, mas para quando o valor ja chega formatado (ex.: "R$ 1.234,56").
+export function splitFormattedBRL(formatted: string): { int: string; dec: string } {
+  return splitFormatted(formatted);
+}
+
 // --- Lot Escalation Simulator ---
 
 export interface SimulatorInputs {
+  // initialCapital = investorCapital + ownerCapital (mantido explicito para
+  // alimentar o motor de projecao sem depender de recalculo em cada leitura).
   initialCapital: number;
+  investorCapital: number;
+  ownerCapital: number;
   fobUnitUSD: number;
   freightUnitUSD: number;
+  insuranceUnitUSD: number;
   exchangeRate: number;
   salePricePerUnit: number;
   iiRate: number;
@@ -233,7 +256,8 @@ export function projectFutureBatches(inputs: SimulatorInputs): BatchProjection[]
   for (let batch = 1; batch <= inputs.numBatches; batch++) {
     // 1. Calculate per-unit import cost in BRL
     const valorAduaneiroUnit =
-      (inputs.fobUnitUSD + inputs.freightUnitUSD) * inputs.exchangeRate;
+      (inputs.fobUnitUSD + inputs.freightUnitUSD + inputs.insuranceUnitUSD) *
+      inputs.exchangeRate;
 
     const iiUnit = valorAduaneiroUnit * inputs.iiRate;
     const pisUnit = valorAduaneiroUnit * inputs.pisRate;
@@ -243,7 +267,6 @@ export function projectFutureBatches(inputs: SimulatorInputs): BatchProjection[]
     // siscomex is fixed per lot, so we handle it separately
     const preTaxUnit = valorAduaneiroUnit + iiUnit + pisUnit + cofinsUnit;
     const unitCostBeforeIcms = preTaxUnit / inputs.icmsFactor;
-    const icmsUnit = unitCostBeforeIcms * inputs.icmsRate;
 
     // Per-unit cost includes the ICMS gross-up
     const unitCostBRL = unitCostBeforeIcms;
@@ -291,8 +314,9 @@ export function projectFutureBatches(inputs: SimulatorInputs): BatchProjection[]
     // 7. ROI for investor
     const roi = capital > 0 ? parseFloat(((investorShare / capital) * 100).toFixed(2)) : 0;
 
-    // 8. Next batch capital = totalImportCost + investorShare
-    const nextCapital = totalImportCost + investorShare;
+    // 8. Next batch capital = leftover unspent capital + cost recovered from the sale + investor's reinvested share
+    const leftoverCapital = capital - totalImportCost;
+    const nextCapital = leftoverCapital + totalImportCost + investorShare;
 
     projections.push({
       batch,

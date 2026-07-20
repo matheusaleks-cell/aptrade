@@ -30,16 +30,19 @@ interface Owner {
   cpfCnpj: string | null;
   phone: string | null;
   address: string | null;
-  approved: boolean;
   documents: OwnerDocument[];
 }
 
 export function OwnerOnboardingPanel({
   projectId,
   owner,
+  ownerApproved,
+  docCategories = ["Contrato Social", "Comprovante de Endereço", "Societário", "Outros"],
 }: {
   projectId: string;
   owner: Owner | null;
+  ownerApproved: boolean;
+  docCategories?: string[];
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -391,12 +394,12 @@ export function OwnerOnboardingPanel({
 
       <div className="flex items-center justify-between p-3 rounded-lg border border-gray-100 bg-gray-50">
         <div className="flex items-center gap-2">
-          <ShieldCheck size={16} className={owner.approved ? "text-emerald-500" : "text-amber-500"} />
+          <ShieldCheck size={16} className={ownerApproved ? "text-emerald-500" : "text-amber-500"} />
           <span className="text-sm font-medium text-gray-700">
-            {owner.approved ? "Acesso liberado" : "Aguardando aprovação do cadastro"}
+            {ownerApproved ? "Acesso liberado para este projeto" : "Aguardando aprovação do cadastro para este projeto"}
           </span>
         </div>
-        {!owner.approved && (
+        {!ownerApproved && (
           <button
             onClick={handleApprove}
             disabled={approving}
@@ -411,7 +414,7 @@ export function OwnerOnboardingPanel({
         <p className="text-sm font-semibold text-gray-700 mb-3">Documentos da Empresa</p>
         <DocumentUpload
           documents={owner.documents}
-          categories={["Contrato Social", "Comprovante de Endereço", "Societário", "Outros"]}
+          categories={docCategories}
           onUpload={(data) =>
             uploadOwnerDocument({ ...data, userId: owner.id, projectId })
           }
