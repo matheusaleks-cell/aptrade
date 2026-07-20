@@ -11,6 +11,7 @@ Atualização incremental: 2026-07-13 (correções pós-revisão: aceite direto 
 Atualização incremental: 2026-07-13 (incidente real: `npm run seed` rodado sem querer contra o Turso de produção apagou usuários/projetos/investimentos e recriou o admin com 2FA resetado — corrigido adicionando trava de confirmação explícita em `prisma/seed.mts`; migration `pos_simulacao_fluxo` também aplicada manualmente no Turso, que estava atrasado nela).
 Auditoria de verificação: 2026-07-20 (varredura completa de todas as rotas admin/investidor/tomador, integrações e configuração contra o código real — corrigidas divergências na seção 2 (PDF), seção 6 (`/admin/configuracoes`, `/admin/crm/clientes`, `/admin/vendas`, `/admin/importacao/lotes`, `/admin/projetos`, dashboard), seção 7 (Perfil/Portfólio do investidor), seção 8 (Documentos/Projetos do tomador) e seção 11 (`convertLeadToInvestor`, `getContractDocument`); débito técnico novo listado na seção 12 — ver essa seção para a lista completa).
 Atualização incremental: 2026-07-20 (execução dos gaps reais remanescentes do `PLANO_IMPLEMENTACAO_GRATUITO.md`, Fases 5-7: janela de tolerância TOTP, auditoria de código de recuperação, `riskLevel`/`ownerRating` e `contractedRate` conectados à UI pela primeira vez, `Investment.pixTxid` adicionado, 5 testes de integração novos — ver seções 4, 6, 7, 11 e o changelog da seção 12).
+Atualização incremental: 2026-07-20 (a conta demo `admin@aptrade.com.br` ficava presa em loop redirecionando para `/admin/seguranca` porque tinha `totpEnabled=false` — o enforcement de 2FA obrigatório do `src/proxy.ts` a barrava do resto do painel em todo login. Adicionada isenção nominal para esse e-mail, ativa só fora de produção — ver seção 12).
 
 ---
 
@@ -193,7 +194,7 @@ src/
 │   ├── __tests__/actions.test.ts                    — testes de integração (banco SQLite real e descartável)
 │   └── utils.ts                                    — helper cn()
 ├── instrumentation.ts                               — registra os sentry.*.config.ts no boot do Next.js
-└── proxy.ts                                        — roda em runtime Node.js; auth por cookie + 2FA obrigatório p/ ADMIN
+└── proxy.ts                                        — roda em runtime Node.js; auth por cookie + 2FA obrigatório p/ ADMIN (exceto conta demo `admin@aptrade.com.br` fora de produção)
 
 e2e/                                                 — testes E2E (Playwright): constants.ts, helpers.ts, *.spec.ts
 scripts/seed-e2e.mts                                 — popula e2e.db (banco descartável) para os testes E2E
@@ -588,6 +589,7 @@ Todos os itens 16-21 anteriores (Web Push incompleto, KYC+ parcial, assinatura e
 - **`prisma.ts` ignorava `DATABASE_URL` em desenvolvimento local**: o caminho do SQLite local era hardcoded para `dev.db`, ignorando a env var (usada só para detectar credenciais do Turso). Corrigido para respeitar `DATABASE_URL` quando definida (necessário para o banco dedicado de testes E2E), com fallback para `dev.db`.
 - **Migration ausente para as Fases 2-6**: nenhuma migration formal existia para os campos/tabelas novos (2FA, PushSubscription, riskLevel, contractHash, storageKey etc.) — só `db push` ad-hoc. Gerada uma migration de baseline sem perda de dados (`20260710192137_baseline_fases_2_a_6`), mais a migration normal para as novas colunas de `Investment` desta rodada.
 - **2FA obrigatório para ADMIN**: não havia nenhuma tela nem trava — criada `/admin/seguranca` e enforcement em `src/proxy.ts` (que roda em runtime Node.js nesta versão do Next.js, permitindo consultar o Prisma direto ali).
+- **Loop de redirecionamento na conta demo do admin (2026-07-20)**: `admin@aptrade.com.br` (preenchida pelo botão "Preencher dados de demonstração" do `/admin/login`, só visível fora de produção) tem `totpEnabled=false` no banco — um enrollment de TOTP foi iniciado (`totpSecret` setado) e nunca confirmado. Isso fazia o enforcement de `src/proxy.ts` mandar essa conta para `/admin/seguranca` em todo login, impedindo o uso do resto do painel. Corrigido com uma isenção nominal por e-mail em `proxy.ts` (`DEMO_ADMIN_EMAIL`), condicionada a `NODE_ENV !== "production"` — não afeta o enforcement real em produção nem outras contas ADMIN.
 - **Sentry nunca era inicializado**: faltava `src/instrumentation.ts` e `next.config.ts` não estava envolvido com `withSentryConfig`.
 - Erros de build corrigidos: `"use server"` exportando valor não-async (`exchange.ts`), `route.ts` do Inngest exportando o client (proibido pelo App Router — movido para `src/lib/inngest.ts`), API antiga do `inngest.createFunction`, tipos de `renderToBuffer`/`pix-utils`, `base64Data: string|null` incompatível em 6 funções de download de documento, `otplib@13` sem a API `authenticator` (fixado em `12.0.1`), storage mock local que descartava arquivos e apontava para rotas inexistentes (implementado storage real em `.local-storage/` + rota `/api/mock-download`).
 
