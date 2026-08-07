@@ -1,15 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyToken } from "./lib/auth";
-import { prisma } from "./lib/prisma";
 
-// Conta usada pelo botao "Preencher dados de demonstracao" da tela /admin/login (so
-// exibido fora de producao). Fica isenta do enforcement de 2FA abaixo para nao ficar
-// sendo redirecionada para /admin/seguranca a cada login de demonstracao.
-const DEMO_ADMIN_EMAIL = "admin@aptrade.com.br";
-
-// Proxy roda no runtime Node.js nesta versao do Next.js (v16+), entao pode consultar o
-// banco diretamente aqui — usado para exigir 2FA de contas ADMIN antes de liberar o
-// resto do painel (Fase 5 do PLANO_IMPLEMENTACAO_GRATUITO.md).
+// Enforcement obrigatorio de 2FA para ADMIN (redirect para /admin/seguranca sem TOTP)
+// desativado deliberadamente enquanto o ambiente e de teste — /admin/seguranca continua
+// disponivel para quem quiser ativar por conta propria. Ver CONTEXTO_PROJETO.md.
 export async function proxy(request: NextRequest) {
   const token = request.cookies.get("aptrade-token")?.value;
   const { pathname } = request.nextUrl;
@@ -24,21 +17,6 @@ export async function proxy(request: NextRequest) {
 
   if (pathname.startsWith("/admin") && !token) {
     return NextResponse.redirect(new URL("/admin/login", request.url));
-  }
-
-  if (pathname.startsWith("/admin") && !pathname.startsWith("/admin/seguranca") && token) {
-    const payload = verifyToken(token);
-    const isDemoAdmin = process.env.NODE_ENV !== "production" && payload?.email === DEMO_ADMIN_EMAIL;
-
-    if (payload?.role === "ADMIN" && !isDemoAdmin) {
-      const admin = await prisma.user.findUnique({
-        where: { id: payload.id },
-        select: { totpEnabled: true },
-      });
-      if (admin && !admin.totpEnabled) {
-        return NextResponse.redirect(new URL("/admin/seguranca", request.url));
-      }
-    }
   }
 
   return NextResponse.next();
