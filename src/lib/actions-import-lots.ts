@@ -9,6 +9,7 @@ import { IMPORT_LOT_STATUS_ORDER as STATUS_ORDER, IMPORT_LOT_STATUS_LABELS as ST
 import { notify } from "./notify";
 import { logAudit } from "./audit";
 import { AUDIT } from "./audit-actions";
+import { createWithUniqueCode } from "./unique-code";
 
 // ==================== ADMIN - IMPORT LOT MANAGEMENT ====================
 
@@ -79,10 +80,6 @@ const createImportLotSchema = z.object({
 export const createImportLot = adminAction
   .inputSchema(createImportLotSchema)
   .action(async ({ parsedInput: data, ctx: { session } }) => {
-    const year = new Date().getFullYear();
-    const random4 = Math.floor(1000 + Math.random() * 9000).toString();
-    const batchCode = `LOT-${year}-${random4}`;
-
     const fobValue = data.fobValue || 0;
     const freight = data.freight || 0;
     const insurance = data.insurance || 0;
@@ -99,38 +96,43 @@ export const createImportLot = adminAction
       (valorAduaneiro + customsTaxes + customsFees + config.siscomexFixed) / icmsFactor;
 
     try {
-      const lot = await prisma.importLot.create({
-        data: {
-          batchCode,
-          operationId: data.operationId,
-          supplierId: data.supplierId || null,
-          countryOrigin: data.countryOrigin || null,
-          purchaseDate: data.purchaseDate ? new Date(data.purchaseDate) : null,
-          expectedShipmentDate: data.expectedShipmentDate
-            ? new Date(data.expectedShipmentDate)
-            : null,
-          expectedArrivalDate: data.expectedArrivalDate
-            ? new Date(data.expectedArrivalDate)
-            : null,
-          currency: data.currency || "USD",
-          exchangeRate,
-          fobValue,
-          freight,
-          insurance,
-          customsTaxes,
-          customsFees,
-          totalCostNationalized,
-          quantityItems,
-          status: "PEDIDO_FEITO",
-          expectedMarginPct: data.expectedMarginPct ?? null,
-          notes: data.notes || null,
-        },
-      });
+      const year = new Date().getFullYear();
+      const lot = await createWithUniqueCode(
+        () => `LOT-${year}-${Math.floor(1000 + Math.random() * 9000)}`,
+        (batchCode) =>
+          prisma.importLot.create({
+            data: {
+              batchCode,
+              operationId: data.operationId,
+              supplierId: data.supplierId || null,
+              countryOrigin: data.countryOrigin || null,
+              purchaseDate: data.purchaseDate ? new Date(data.purchaseDate) : null,
+              expectedShipmentDate: data.expectedShipmentDate
+                ? new Date(data.expectedShipmentDate)
+                : null,
+              expectedArrivalDate: data.expectedArrivalDate
+                ? new Date(data.expectedArrivalDate)
+                : null,
+              currency: data.currency || "USD",
+              exchangeRate,
+              fobValue,
+              freight,
+              insurance,
+              customsTaxes,
+              customsFees,
+              totalCostNationalized,
+              quantityItems,
+              status: "PEDIDO_FEITO",
+              expectedMarginPct: data.expectedMarginPct ?? null,
+              notes: data.notes || null,
+            },
+          })
+      );
 
-      await logAudit(session, AUDIT.IMPORT_LOT_CREATED, "ImportLot", lot.id, { batchCode });
+      await logAudit(session, AUDIT.IMPORT_LOT_CREATED, "ImportLot", lot.id, { batchCode: lot.batchCode });
 
       revalidatePath("/admin/lotes");
-      return { success: true, data: { id: lot.id, batchCode } };
+      return { success: true, data: { id: lot.id, batchCode: lot.batchCode } };
     } catch (e: any) {
       if (e?.code === "P2002") {
         return { error: "Codigo de lote duplicado. Tente novamente." };
@@ -178,16 +180,15 @@ export const updateLotStatus = adminAction
 
     await logAudit(session, AUDIT.IMPORT_LOT_STATUS_CHANGED, "ImportLot", id, { from: lot.status, to: newStatus });
 
-    // Avisa investidores da operacao (que optaram por notificacoes de andamento) e o
-    // tomador do projeto — via notify() para que tambem disparem e-mail/push, nao so
-    // a notificacao in-app.
-    const investorIds = await prisma.investment.findMany({
+    // Avisa investidores da operacao que optaram por notificacoes de andamento
+    // (Investment.notifyTransit) e o tomador do projeto (sem opt-out) — via notify()
+    // para que tambem disparem e-mail/push, nao so a notificacao in-app.
+    const investments = await prisma.investment.findMany({
       where: { operationId: lot.operationId, status: { in: ["CONFIRMED", "SETTLED"] } },
-      select: { userId: true },
-      distinct: ["userId"],
+      select: { userId: true, notifyTransit: true },
     });
     const statusMessage = `O lote ${lot.batchCode} avançou para: ${STATUS_LABELS[newStatus] || newStatus}.`;
-    const recipientIds = new Set<string>(investorIds.map((i) => i.userId));
+    const recipientIds = new Set<string>(investments.filter((i) => i.notifyTransit).map((i) => i.userId));
     if (lot.operation.project.ownerId) recipientIds.add(lot.operation.project.ownerId);
     for (const userId of recipientIds) {
       await notify(userId, "Atualização de andamento da carga", statusMessage, "LOGISTICA", "notifyTransactions");
@@ -245,38 +246,3 @@ export const deleteImportLot = adminAction
     return { success: true };
   });
 
-export const addLotDocument = adminAction
-  .inputSchema(
-    z.object({
-      lotId: z.string().min(1),
-      name: z.string().min(1),
-      type: z.string().min(1),
-      category: z.string().min(1),
-      size: z.string(),
-      base64Data: z.string().min(1),
-    })
-  )
-  .action(async ({ parsedInput: data }) => {
-    const doc = await prisma.document.create({
-      data: {
-        name: data.name,
-        type: data.type,
-        category: data.category,
-        size: data.size,
-        base64Data: data.base64Data,
-        lotId: data.lotId,
-      },
-    });
-
-    revalidatePath("/admin/lotes");
-    return { success: true, data: { id: doc.id } };
-  });
-
-export const deleteLotDocument = adminAction
-  .inputSchema(z.object({ documentId: z.string().min(1) }))
-  .action(async ({ parsedInput: { documentId } }) => {
-    await prisma.document.delete({ where: { id: documentId } });
-
-    revalidatePath("/admin/lotes");
-    return { success: true };
-  });

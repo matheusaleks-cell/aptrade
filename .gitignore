@@ -58,6 +58,9 @@ next-env.d.ts
 # Testes E2E (Fase 7.2) — banco descartavel e relatorios do Playwright
 /e2e.db
 /e2e.db-journal
+/dev.db
+/dev.db-journal
 /test-results
 /playwright-report
 /blob-report
+

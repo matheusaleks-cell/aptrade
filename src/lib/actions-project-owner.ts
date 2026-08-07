@@ -339,6 +339,35 @@ export async function getMyOperationDetailTomador(operationId: string) {
   return { success: true, data: operation };
 }
 
+// Documentos anexados diretamente a uma operacao (invoices, packing list etc.,
+// ver seção "Documentos e Invoices da Operação" em /dono-projeto/projetos/[id]).
+// Diferente de getMyCompanyDocumentContent, esses Document nao tem userId setado
+// (sao ligados por operationId), entao a checagem de posse passa pelo dono do projeto.
+export async function getMyOperationDocumentContent(documentId: string) {
+  const session = await getSession();
+  if (!session || session.role !== "PROJECT_OWNER") return { error: "Nao autorizado." };
+
+  const doc = await prisma.document.findUnique({
+    where: { id: documentId },
+    select: {
+      base64Data: true,
+      storageKey: true,
+      name: true,
+      operation: { select: { project: { select: { ownerId: true } } } },
+    },
+  });
+
+  if (!doc || doc.operation?.project.ownerId !== session.id) {
+    return { error: "Documento nao encontrado." };
+  }
+
+  if (doc.storageKey) {
+    const downloadUrl = await getDownloadUrl(doc.storageKey);
+    return { downloadUrl, name: doc.name };
+  }
+
+  return { base64Data: doc.base64Data ?? undefined, name: doc.name };
+}
 
 export async function getMyCompanyDocuments() {
   const session = await getSession();

@@ -12,6 +12,7 @@ import {
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { updateSimulationStatus } from "@/lib/actions-simulations";
+import { getSimulationProposalPdf } from "@/lib/actions-pdf-export";
 import { getActionError } from "@/lib/safe-action-client";
 import { StatusBadge } from "@/components/StatusBadge";
 
@@ -35,6 +36,7 @@ export function PropostasList({ simulations = [] }: { simulations: SavedSimulati
   const router = useRouter();
   const [expandedSimIds, setExpandedSimIds] = useState<Set<string>>(new Set());
   const [decidingId, setDecidingId] = useState<string | null>(null);
+  const [printingId, setPrintingId] = useState<string | null>(null);
 
   function toggleSim(id: string) {
     setExpandedSimIds((prev) => {
@@ -65,113 +67,18 @@ export function PropostasList({ simulations = [] }: { simulations: SavedSimulati
     }
   }
 
-  function handlePrintSimulation(sim: SavedSimulation) {
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) return;
-
-    const totals = {
-      capital: sim.results[sim.results.length - 1]?.nextCapital ?? 0,
-      maxUnits: sim.results.reduce((s, r) => s + r.maxUnits, 0),
-      totalImportCost: sim.results.reduce((s, r) => s + r.totalImportCost, 0),
-      grossRevenue: sim.results.reduce((s, r) => s + r.grossRevenue, 0),
-      netProfit: sim.results.reduce((s, r) => s + r.netProfit, 0),
-      investorShare: sim.results.reduce((s, r) => s + r.investorShare, 0),
-      companyShare: sim.results.reduce((s, r) => s + r.companyShare, 0),
-    };
-
-    const htmlContent = `
-      <html>
-        <head>
-          <title>APTRADE - Proposta de Projeto: ${sim.name}</title>
-          <style>
-            body { font-family: sans-serif; padding: 40px; color: #333; }
-            h1 { color: #0f172a; margin-bottom: 5px; }
-            .header { border-bottom: 2px solid #F5C400; padding-bottom: 15px; margin-bottom: 25px; }
-            .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; margin-bottom: 30px; }
-            .card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 15px; background: #f8fafc; }
-            .card-title { font-weight: bold; font-size: 11px; text-transform: uppercase; color: #64748b; margin-bottom: 8px; }
-            .value { font-size: 18px; font-weight: bold; color: #0f172a; }
-            table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 12px; }
-            th { background-color: #f1f5f9; text-align: left; padding: 10px; font-weight: bold; border-bottom: 2px solid #cbd5e1; }
-            td { padding: 10px; border-bottom: 1px solid #e2e8f0; }
-            .text-right { text-align: right; }
-            .footer { margin-top: 40px; font-size: 10px; color: #94a3b8; text-align: center; border-top: 1px solid #e2e8f0; padding-top: 15px; }
-          </style>
-        </head>
-        <body>
-          <div class="header">
-            <h1 style="margin: 0; color: #1e293b;">APTRADE</h1>
-            <p style="margin: 0; font-size: 14px; color: #64748b;">Proposta de Estruturação e Escalamento de Projeto</p>
-          </div>
-          
-          <h2>${sim.name}</h2>
-          <p>${sim.description || ""}</p>
-          
-          <div class="grid">
-            <div class="card">
-              <div class="card-title">Capital Requerido</div>
-              <div class="value">${formatBRL(sim.inputs.initialCapital)}</div>
-            </div>
-            <div class="card">
-              <div class="card-title">Capital Final Projetado</div>
-              <div class="value">${formatBRL(totals.capital)}</div>
-            </div>
-            <div class="card">
-              <div class="card-title">Sua Fatia de Retorno (Tomador)</div>
-              <div class="value">${formatBRL(totals.companyShare)}</div>
-            </div>
-            <div class="card">
-              <div class="card-title">Fatia Projetada dos Investidores</div>
-              <div class="value">${formatBRL(totals.investorShare)}</div>
-            </div>
-          </div>
-
-          <h3>Projeção Detalhada por Lotes</h3>
-          <table>
-            <thead>
-              <tr>
-                <th>Lote</th>
-                <th class="text-right">Qtd Máx</th>
-                <th class="text-right">Capital Inicial</th>
-                <th class="text-right">Custo Importação</th>
-                <th class="text-right">Faturamento Bruto</th>
-                <th class="text-right">Lucro Líquido</th>
-                <th class="text-right">Split Tomador</th>
-                <th class="text-right">Próximo Capital</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${sim.results.map(r => `
-                <tr>
-                  <td>Lote ${r.batch}</td>
-                  <td class="text-right">${r.maxUnits} un</td>
-                  <td class="text-right">${formatBRL(r.capital)}</td>
-                  <td class="text-right">${formatBRL(r.totalImportCost)}</td>
-                  <td class="text-right">${formatBRL(r.grossRevenue)}</td>
-                  <td class="text-right">${formatBRL(r.netProfit)}</td>
-                  <td class="text-right text-[#DF9A00] font-bold">${formatBRL(r.companyShare)}</td>
-                  <td class="text-right font-semibold text-slate-200">${formatBRL(r.nextCapital)}</td>
-                </tr>
-              `).join("")}
-            </tbody>
-          </table>
-          
-          <div class="footer">
-            Proposta oficial gerada em ${new Date(sim.createdAt).toLocaleDateString("pt-BR")} · APTRADE Importação S.A.
-          </div>
-          
-          <script>
-            window.onload = function() {
-              window.print();
-              setTimeout(function() { window.close(); }, 500);
-            };
-          </script>
-        </body>
-      </html>
-    `;
-
-    printWindow.document.write(htmlContent);
-    printWindow.document.close();
+  async function handlePrintSimulation(sim: SavedSimulation) {
+    setPrintingId(sim.id);
+    const res = await getSimulationProposalPdf(sim.id);
+    setPrintingId(null);
+    if ("error" in res) {
+      toast.error(res.error);
+      return;
+    }
+    const link = document.createElement("a");
+    link.href = `data:application/pdf;base64,${res.data}`;
+    link.download = `proposta-${sim.name}.pdf`;
+    link.click();
   }
 
   if (simulations.length === 0) return null;
@@ -291,10 +198,11 @@ export function PropostasList({ simulations = [] }: { simulations: SavedSimulati
                     <button
                       type="button"
                       onClick={() => handlePrintSimulation(sim)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 border border-white/10 hover:border-white text-slate-300 hover:text-white rounded-lg transition-colors cursor-pointer"
+                      disabled={printingId === sim.id}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 border border-white/10 hover:border-white text-slate-300 hover:text-white rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <FileText size={12} />
-                      Imprimir / Salvar PDF
+                      {printingId === sim.id ? "Gerando..." : "Baixar PDF"}
                     </button>
 
                     {isPending && (

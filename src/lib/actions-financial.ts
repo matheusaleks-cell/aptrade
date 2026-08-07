@@ -105,12 +105,21 @@ export async function getRecentTransactions(
 
   const skip = (page - 1) * limit;
 
+  // Investment e CycleSale sao tabelas diferentes paginadas em memoria (sem UNION
+  // no banco). Paginar cada uma isoladamente com seu proprio skip/take estava errado:
+  // a pagina 2 combinada nao corresponde a "pular N de cada tabela", depende de como
+  // as datas das duas se intercalam. Como as duas queries ja vem ordenadas por data
+  // desc, os `skip + limit` primeiros itens da lista combinada estao garantidamente
+  // contidos nos `skip + limit` primeiros itens de CADA fonte (argumento de merge de
+  // listas ordenadas) — busca-se esse topo de cada uma e so entao fatia a janela da
+  // pagina, sem depender de SQL bruto (arriscado entre SQLite local e libSQL prod).
+  const windowSize = skip + limit;
+
   const [investments, cycleSales, totalInvestments, totalSales] =
     await Promise.all([
       prisma.investment.findMany({
         orderBy: { createdAt: "desc" },
-        take: limit,
-        skip,
+        take: windowSize,
         include: {
           user: { select: { name: true, email: true } },
           operation: { select: { operationCode: true } },
@@ -118,8 +127,7 @@ export async function getRecentTransactions(
       }),
       prisma.cycleSale.findMany({
         orderBy: { saleDate: "desc" },
-        take: limit,
-        skip,
+        take: windowSize,
         include: {
           cycle: {
             include: {
@@ -155,7 +163,7 @@ export async function getRecentTransactions(
 
   return {
     success: true,
-    data: transactions.slice(0, limit),
+    data: transactions.slice(skip, skip + limit),
     total,
     page,
     totalPages: Math.ceil(total / limit),

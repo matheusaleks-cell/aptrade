@@ -29,6 +29,7 @@ import {
   Package,
   Factory,
   Contact,
+  TrendingUp,
 } from "lucide-react";
 
 // ─── INVESTOR ──────────────────────────────────────────────────────────────
@@ -36,6 +37,7 @@ const investorLinks = [
   { href: "/investidor", label: "Dashboard", icon: LayoutDashboard },
   { href: "/investidor/oportunidades", label: "Oportunidades", icon: Globe },
   { href: "/investidor/portfolio", label: "Portfólio", icon: Briefcase },
+  { href: "/investidor/mercado", label: "Radar de Mercado", icon: TrendingUp },
   { href: "/investidor/extrato", label: "Extrato", icon: FileText },
   { href: "/investidor/saques", label: "Saques", icon: DollarSign },
   { href: "/investidor/documentos", label: "Documentos", icon: ShieldCheck },
@@ -49,6 +51,7 @@ const ownerLinks = [
   { href: "/dono-projeto/projetos", label: "Meus Projetos", icon: FolderOpen },
   { href: "/dono-projeto/simulador", label: "Simulador", icon: Calculator },
   { href: "/dono-projeto/extrato", label: "Extrato", icon: FileText },
+  { href: "/dono-projeto/saques", label: "Saques", icon: DollarSign },
   { href: "/dono-projeto/documentos", label: "Documentos", icon: ShieldCheck },
   { href: "/dono-projeto/notificacoes", label: "Notificações", icon: Bell },
   { href: "/dono-projeto/perfil", label: "Perfil", icon: User },
@@ -97,6 +100,7 @@ const adminNav: NavItem[] = [
       { type: "link", href: "/admin/projetos", label: "Projetos", icon: FolderOpen },
       { type: "link", href: "/admin/operacoes", label: "Operações", icon: Ship },
       { type: "link", href: "/admin/simulador", label: "Simulador", icon: Calculator },
+      { type: "link", href: "/admin/mercado", label: "Radar de Mercado", icon: TrendingUp },
     ],
   },
 

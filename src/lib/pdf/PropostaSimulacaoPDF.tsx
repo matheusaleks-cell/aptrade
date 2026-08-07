@@ -23,54 +23,96 @@ const styles = StyleSheet.create({
     color: "#64748b",
   },
   title: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: "bold",
     color: "#0f172a",
     marginTop: 10,
-    textAlign: "center",
   },
-  section: {
+  description: {
+    fontSize: 9,
+    color: "#475569",
     marginBottom: 15,
+  },
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    marginBottom: 15,
+  },
+  card: {
+    width: "50%",
     borderWidth: 1,
     borderColor: "#e2e8f0",
-    padding: 10,
     borderRadius: 5,
+    padding: 10,
+    marginBottom: 8,
+  },
+  cardTitle: {
+    fontSize: 8,
+    fontWeight: "bold",
+    color: "#64748b",
+    textTransform: "uppercase",
+    marginBottom: 4,
+  },
+  cardValue: {
+    fontSize: 13,
+    fontWeight: "bold",
+    color: "#0f172a",
+  },
+  cardValueHighlight: {
+    fontSize: 13,
+    fontWeight: "bold",
+    color: "#b45309",
   },
   sectionTitle: {
     fontSize: 11,
     fontWeight: "bold",
     color: "#1e3a8a",
     marginBottom: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: "#e2e8f0",
-    paddingBottom: 3,
   },
-  grid: {
+  table: {
+    display: "flex",
+    flexDirection: "column",
+  },
+  tableHeader: {
     flexDirection: "row",
-    flexWrap: "wrap",
+    backgroundColor: "#f1f5f9",
+    borderBottomWidth: 1,
+    borderBottomColor: "#cbd5e1",
+    paddingVertical: 6,
   },
-  gridItem: {
-    width: "50%",
-    marginBottom: 6,
+  tableRow: {
+    flexDirection: "row",
+    borderBottomWidth: 1,
+    borderBottomColor: "#f1f5f9",
+    paddingVertical: 6,
   },
-  label: {
-    fontSize: 8,
-    color: "#64748b",
-  },
-  value: {
-    fontSize: 10,
-    fontWeight: "bold",
+  col: {
+    fontSize: 7,
     color: "#334155",
-    marginTop: 2,
+    paddingHorizontal: 3,
   },
+  colHeader: {
+    fontSize: 7,
+    fontWeight: "bold",
+    color: "#0f172a",
+    paddingHorizontal: 3,
+  },
+  colBatch: { width: "10%" },
+  colUnits: { width: "10%", textAlign: "right" },
+  colCapital: { width: "16%", textAlign: "right" },
+  colCost: { width: "16%", textAlign: "right" },
+  colRevenue: { width: "16%", textAlign: "right" },
+  colProfit: { width: "16%", textAlign: "right" },
+  colShare: { width: "16%", textAlign: "right", color: "#b45309", fontWeight: "bold" },
   notes: {
     fontSize: 8,
     color: "#475569",
     lineHeight: 1.4,
+    marginTop: 15,
   },
   footer: {
     position: "absolute",
-    bottom: 40,
+    bottom: 30,
     left: 40,
     right: 40,
     borderTopWidth: 1,
@@ -84,100 +126,119 @@ const styles = StyleSheet.create({
   },
 });
 
+function brl(v: number) {
+  return `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+interface BatchRow {
+  batch: number;
+  maxUnits: number;
+  capital: number;
+  totalImportCost: number;
+  grossRevenue: number;
+  netProfit: number;
+  investorShare: number;
+  companyShare: number;
+  nextCapital: number;
+}
+
 interface PropostaSimulacaoProps {
   simulationName: string;
-  leadName: string;
-  amount: number;
-  months: number;
-  estimatedReturn: number;
-  monthlyRate?: number;
-  projectDescription?: string;
-  riskNotes?: string;
+  description?: string | null;
+  riskNotes?: string | null;
+  perspective: "INVESTOR" | "OWNER";
+  initialCapital: number;
+  finalCapital: number;
+  totalNetProfit: number;
+  totalInvestorShare: number;
+  totalCompanyShare: number;
+  batches: BatchRow[];
+  createdAt: string;
+  companyName?: string;
 }
 
 export function PropostaSimulacaoPDF({
   simulationName,
-  leadName,
-  amount,
-  months,
-  estimatedReturn,
-  monthlyRate = 1.8,
-  projectDescription,
+  description,
   riskNotes,
+  perspective,
+  initialCapital,
+  finalCapital,
+  totalNetProfit,
+  totalInvestorShare,
+  totalCompanyShare,
+  batches,
+  createdAt,
+  companyName = "APTRADE Importação S.A.",
 }: PropostaSimulacaoProps) {
+  const isOwner = perspective === "OWNER";
+  const yourShare = isOwner ? totalCompanyShare : totalInvestorShare;
+
   return (
     <Document>
       <Page size="A4" style={styles.page}>
-        {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.companyName}>APTRADE Importação S.A.</Text>
-          <Text style={styles.companySub}>CNPJ: 99.999.999/0001-99 &middot; aptrade.com.br</Text>
-          <Text style={styles.title}>PROPOSTA DE SIMULAÇÃO DE APORTE</Text>
-        </View>
-
-        {/* 1. Detalhes da Proposta */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>1. Identificação</Text>
-          <View style={styles.grid}>
-            <View style={styles.gridItem}>
-              <Text style={styles.label}>Proposta / Simulação</Text>
-              <Text style={styles.value}>{simulationName}</Text>
-            </View>
-            <View style={styles.gridItem}>
-              <Text style={styles.label}>Cliente / Investidor Interessado</Text>
-              <Text style={styles.value}>{leadName}</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* 2. Parâmetros Financeiros */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>2. Condições e Projeção Financeira</Text>
-          <View style={styles.grid}>
-            <View style={styles.gridItem}>
-              <Text style={styles.label}>Valor do Aporte Simulado</Text>
-              <Text style={styles.value}>
-                R$ {amount.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </Text>
-            </View>
-            <View style={styles.gridItem}>
-              <Text style={styles.label}>Prazo Estimado</Text>
-              <Text style={styles.value}>{months} meses</Text>
-            </View>
-            <View style={styles.gridItem}>
-              <Text style={styles.label}>Taxa de Rentabilidade Projetada</Text>
-              <Text style={styles.value}>{monthlyRate}% ao mês</Text>
-            </View>
-            <View style={styles.gridItem}>
-              <Text style={styles.label}>Retorno Estimado (Bruto)</Text>
-              <Text style={styles.value}>
-                R$ {estimatedReturn.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* 3. Descrição do Projeto / Notas */}
-        {projectDescription && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>3. Detalhes da Operação Comercial</Text>
-            <Text style={styles.notes}>{projectDescription}</Text>
-          </View>
-        )}
-
-        {/* 4. Riscos e Notas Importantes */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>4. Declaração de Riscos e Condições</Text>
-          <Text style={styles.notes}>
-            {riskNotes ||
-              "Esta simulação representa uma projeção financeira de rendimentos esperados com base no histórico de importações comerciais do lote selecionado. O retorno real pode variar em função de variações cambiais, despesas aduaneiras e oscilações do mercado local. A rentabilidade passada não garante resultados futuros."}
+          <Text style={styles.companyName}>APTRADE</Text>
+          <Text style={styles.companySub}>{companyName} &middot; aptrade.com.br</Text>
+          <Text style={styles.title}>
+            {isOwner ? "Proposta de Estruturação e Escalamento de Projeto" : "Proposta de Simulação de Aporte"}
           </Text>
         </View>
 
-        {/* Footer */}
+        <Text style={styles.title}>{simulationName}</Text>
+        {description ? <Text style={styles.description}>{description}</Text> : null}
+
+        <View style={styles.grid}>
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Capital Requerido</Text>
+            <Text style={styles.cardValue}>{brl(initialCapital)}</Text>
+          </View>
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Capital Final Projetado</Text>
+            <Text style={styles.cardValue}>{brl(finalCapital)}</Text>
+          </View>
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>{isOwner ? "Sua Fatia de Retorno (Tomador)" : "Sua Fatia de Retorno Total"}</Text>
+            <Text style={styles.cardValueHighlight}>{brl(yourShare)}</Text>
+          </View>
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Margem Total Projetada</Text>
+            <Text style={styles.cardValue}>{brl(totalNetProfit)}</Text>
+          </View>
+        </View>
+
+        <Text style={styles.sectionTitle}>Projeção Detalhada por Lotes</Text>
+        <View style={styles.table}>
+          <View style={styles.tableHeader}>
+            <Text style={[styles.colHeader, styles.colBatch]}>Lote</Text>
+            <Text style={[styles.colHeader, styles.colUnits]}>Qtd Máx</Text>
+            <Text style={[styles.colHeader, styles.colCapital]}>Capital Inicial</Text>
+            <Text style={[styles.colHeader, styles.colCost]}>Custo Importação</Text>
+            <Text style={[styles.colHeader, styles.colRevenue]}>Faturamento</Text>
+            <Text style={[styles.colHeader, styles.colProfit]}>Lucro Líquido</Text>
+            <Text style={[styles.colHeader, styles.colShare]}>{isOwner ? "Split Tomador" : "Split Investidor"}</Text>
+          </View>
+          {batches.map((r) => (
+            <View key={r.batch} style={styles.tableRow}>
+              <Text style={[styles.col, styles.colBatch]}>Lote {r.batch}</Text>
+              <Text style={[styles.col, styles.colUnits]}>{r.maxUnits} un</Text>
+              <Text style={[styles.col, styles.colCapital]}>{brl(r.capital)}</Text>
+              <Text style={[styles.col, styles.colCost]}>{brl(r.totalImportCost)}</Text>
+              <Text style={[styles.col, styles.colRevenue]}>{brl(r.grossRevenue)}</Text>
+              <Text style={[styles.col, styles.colProfit]}>{brl(r.netProfit)}</Text>
+              <Text style={styles.colShare}>{brl(isOwner ? r.companyShare : r.investorShare)}</Text>
+            </View>
+          ))}
+        </View>
+
+        <Text style={styles.notes}>
+          {riskNotes ||
+            "Esta simulação representa uma projeção financeira de rendimentos esperados com base no histórico de importações comerciais do lote selecionado. O retorno real pode variar em função de variações cambiais, despesas aduaneiras e oscilações do mercado local. A rentabilidade passada não garante resultados futuros."}
+        </Text>
+
         <View style={styles.footer}>
           <Text style={styles.footerText}>Esta proposta é meramente informativa e não constitui contrato de mútuo comercial de forma automática.</Text>
-          <Text style={styles.footerText}>Emitido em: {new Date().toLocaleDateString("pt-BR")}</Text>
+          <Text style={styles.footerText}>Proposta oficial gerada em {createdAt}</Text>
         </View>
       </Page>
     </Document>

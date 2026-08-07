@@ -8,6 +8,7 @@ import type { SimulatorInputs, BatchProjection } from "./calculations";
 import { z } from "zod";
 import { authAction } from "./safe-action";
 import { createUserWithInvite } from "./actions-invite";
+import { createWithUniqueCode } from "./unique-code";
 
 // ==================== ADMIN - SIMULATION MANAGEMENT ====================
 
@@ -243,7 +244,13 @@ export const updateSimulationStatus = authAction
   // ACEITA (todos os lados presentes aceitaram): converte a simulacao num projeto ativo.
   const inputs = JSON.parse(simulation.inputsJson) as SimulatorInputs;
 
-  const project = await prisma.$transaction(async (tx) => {
+  // A transacao inteira e retentada (nao so o codigo) porque o $transaction interativo
+  // ja garante rollback atomico de tudo (incluindo o FundingProject) se a criacao da
+  // FundingOperation colidir por P2002 — refazer do zero com um novo operationCode
+  // nao deixa registro duplicado para tras.
+  const project = await createWithUniqueCode(
+    () => `OP-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+    (operationCode) => prisma.$transaction(async (tx) => {
     const proj = await tx.fundingProject.create({
       data: {
         name: simulation.name,
@@ -258,7 +265,6 @@ export const updateSimulationStatus = authAction
       },
     });
 
-    const operationCode = `OP-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
     const investorAmount = inputs.investorCapital ?? inputs.initialCapital;
 
     const operation = await tx.fundingOperation.create({
@@ -306,7 +312,8 @@ export const updateSimulationStatus = authAction
     });
 
     return proj;
-  });
+    })
+  );
 
   await logAudit(session, "SIMULATION_ACCEPTED", "Simulation", id, {
     name: simulation.name,

@@ -32,6 +32,8 @@ export default function LoginPage() {
         setRequiresTotp(true);
         setPendingToken(result.pendingToken);
         setLoading(false);
+      } else if (result?.redirectUrl) {
+        router.push(result.redirectUrl);
       }
     } catch (err: any) {
       console.error("Erro no login do investidor:", err);

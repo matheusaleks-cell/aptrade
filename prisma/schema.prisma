@@ -601,3 +601,30 @@ model PushSubscription {
 
   @@map("push_subscriptions")
 }
+
+// Liga o valor livre de FundingProject.productCategory a uma categoria real do
+// Mercado Livre, para o job de coleta saber qual tendencia buscar para qual projeto.
+model ProductCategoryMapping {
+  id               String   @id @default(cuid())
+  internalCategory String   @unique
+  mlSiteId         String   @default("MLB")
+  mlCategoryId     String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("product_category_mappings")
+}
+
+// Historico semanal (um snapshot por coleta, nunca sobrescrito) da resposta bruta do
+// endpoint /trends do Mercado Livre para uma categoria — permite mostrar tendencia ao
+// longo do tempo, nao so o retrato do momento.
+model MarketTrendSnapshot {
+  id           String   @id @default(cuid())
+  mlSiteId     String
+  mlCategoryId String
+  payloadJson  String
+  fetchedAt    DateTime @default(now())
+
+  @@index([mlCategoryId, fetchedAt])
+  @@map("market_trend_snapshots")
+}

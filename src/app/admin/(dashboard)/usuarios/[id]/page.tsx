@@ -37,12 +37,14 @@ export default async function UsuarioDetailPage({
             {user.role === "PROJECT_OWNER" ? "Tomador" : user.role === "ADMIN" ? "Admin" : "Investidor"} · {user.email}
           </p>
         </div>
-        <Link
-          href={user.role === "PROJECT_OWNER" ? `/admin/tomadores/${user.id}` : `/admin/investidores/${user.id}`}
-          className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-200 transition-colors"
-        >
-          Editar Cadastro
-        </Link>
+        {user.role !== "ADMIN" && (
+          <Link
+            href={user.role === "PROJECT_OWNER" ? `/admin/tomadores/${user.id}` : `/admin/investidores/${user.id}`}
+            className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-200 transition-colors"
+          >
+            Editar Cadastro
+          </Link>
+        )}
       </div>
 
       <UserProfileClient user={user} />

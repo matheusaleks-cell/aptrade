@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { createSalesOrder, cancelSalesOrder, deleteSalesOrder } from "@/lib/actions-sales";
+import { createSalesOrder, updateSalesOrder, cancelSalesOrder, deleteSalesOrder } from "@/lib/actions-sales";
 import { getActionError } from "@/lib/safe-action-client";
 import { formatBRL } from "@/lib/calculations";
 import { StatusBadge } from "@/components/StatusBadge";
 import { toast } from "sonner";
-import { Plus, Search, Trash2, XCircle, ShoppingCart, ChevronLeft, ChevronRight } from "lucide-react";
+import { Plus, Search, Trash2, XCircle, Edit, ShoppingCart, ChevronLeft, ChevronRight } from "lucide-react";
 import { CurrencyInput } from "@/components/inputs/CurrencyInput";
 
 interface OrderItem {
@@ -16,7 +16,10 @@ interface OrderItem {
   totalValue: number;
   status: string;
   paymentMethod: string | null;
+  products: string | null;
+  notes: string | null;
   createdAt: string | Date;
+  customerId: string | null;
   customer: { name: string } | null;
 }
 
@@ -42,6 +45,7 @@ export function VendasClient({
 }) {
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
+  const [editingOrder, setEditingOrder] = useState<OrderItem | null>(null);
   const [loading, setLoading] = useState(false);
   const [searchVal, setSearchVal] = useState(search);
   const totalPages = Math.ceil(total / 20);
@@ -74,6 +78,27 @@ export function VendasClient({
     if (error) { toast.error(error); return; }
     toast.success("Pedido criado!");
     setShowForm(false);
+    router.refresh();
+  }
+
+  async function handleUpdate(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!editingOrder) return;
+    setLoading(true);
+    const fd = new FormData(e.currentTarget);
+    const res = await updateSalesOrder({
+      id: editingOrder.id,
+      status: fd.get("status") as string,
+      products: fd.get("products") as string,
+      totalValue: parseFloat(fd.get("totalValue") as string),
+      paymentMethod: fd.get("paymentMethod") as string,
+      notes: fd.get("notes") as string || undefined,
+    });
+    setLoading(false);
+    const error = getActionError(res);
+    if (error) { toast.error(error); return; }
+    toast.success("Pedido atualizado!");
+    setEditingOrder(null);
     router.refresh();
   }
 
@@ -119,7 +144,7 @@ export function VendasClient({
           <option value="PENDENTE">Pendente</option>
           <option value="CANCELADO">Cancelado</option>
         </select>
-        <button onClick={() => setShowForm(!showForm)} className="flex items-center gap-2 bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-emerald-700">
+        <button onClick={() => { setEditingOrder(null); setShowForm(!showForm); }} className="flex items-center gap-2 bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-emerald-700">
           <Plus size={16} /> Novo Pedido
         </button>
       </div>
@@ -166,6 +191,49 @@ export function VendasClient({
         </div>
       )}
 
+      {editingOrder && (
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
+          <h3 className="text-sm font-semibold text-gray-700 mb-4">Editar Pedido — {editingOrder.orderNumber}</h3>
+          <form onSubmit={handleUpdate} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-gray-500 mb-1">Status</label>
+              <select name="status" defaultValue={editingOrder.status} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                <option value="RASCUNHO">Rascunho</option>
+                <option value="PENDENTE">Pendente</option>
+                <option value="PAGO">Pago</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-500 mb-1">Valor Total *</label>
+              <CurrencyInput name="totalValue" required defaultValue={editingOrder.totalValue} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-500 mb-1">Pagamento</label>
+              <select name="paymentMethod" defaultValue={editingOrder.paymentMethod ?? "PIX"} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                <option value="PIX">PIX</option>
+                <option value="Boleto">Boleto</option>
+                <option value="Cartão">Cartão</option>
+                <option value="Transferência">Transferência</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-500 mb-1">Produtos (descrição)</label>
+              <input name="products" defaultValue={editingOrder.products ?? undefined} placeholder="Ex: 100x Produto A" className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" />
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-xs font-medium text-gray-500 mb-1">Observações</label>
+              <textarea name="notes" defaultValue={editingOrder.notes ?? undefined} rows={2} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" />
+            </div>
+            <div className="md:col-span-2 flex gap-3">
+              <button type="submit" disabled={loading} className="bg-emerald-600 text-white px-6 py-2 rounded-lg text-sm font-medium hover:bg-emerald-700 disabled:opacity-50">
+                {loading ? "Salvando..." : "Salvar Alterações"}
+              </button>
+              <button type="button" onClick={() => setEditingOrder(null)} className="px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 rounded-lg">Cancelar</button>
+            </div>
+          </form>
+        </div>
+      )}
+
       <div className="bg-white rounded-xl border border-gray-200 p-6">
         <div className="flex items-center gap-2 mb-4">
           <ShoppingCart size={18} className="text-gray-500" />
@@ -198,6 +266,11 @@ export function VendasClient({
                     <td className="py-2 px-3 text-center text-gray-500">{new Date(o.createdAt).toLocaleDateString("pt-BR")}</td>
                     <td className="py-2 px-3 text-center">
                       <div className="flex items-center justify-center gap-1">
+                        {o.status !== "CANCELADO" && (
+                          <button onClick={() => { setEditingOrder(o); setShowForm(false); }} className="p-1 hover:bg-gray-100 rounded text-gray-400 hover:text-gray-700" title="Editar">
+                            <Edit size={14} />
+                          </button>
+                        )}
                         {o.status !== "CANCELADO" && (
                           <button onClick={() => handleCancel(o.id)} className="p-1 hover:bg-amber-50 rounded text-amber-500" title="Cancelar">
                             <XCircle size={14} />

@@ -1,14 +1,19 @@
-import { getOperationsList, getSystemConfig } from "@/lib/actions";
+import { getOperationsList, getSystemConfig, getProjectOptions } from "@/lib/actions";
 import { formatBRL } from "@/lib/calculations";
 import { OperationActions } from "./OperationActions";
 import { ImportCostForm } from "./ImportCostForm";
 import { CycleManager } from "./CycleManager";
 import { PaymentRequestsPanel } from "./PaymentRequestsPanel";
+import { NewOperationForm } from "./NewOperationForm";
 import { Ship } from "lucide-react";
 
 export default async function OperacoesPage() {
-  const operationsResult = await getOperationsList();
+  const [operationsResult, projectOptionsResult] = await Promise.all([
+    getOperationsList(),
+    getProjectOptions(),
+  ]);
   const operations = operationsResult?.data ?? [];
+  const projects = projectOptionsResult?.data?.data ?? [];
   const systemConfig = await getSystemConfig();
 
   return (
@@ -19,6 +24,8 @@ export default async function OperacoesPage() {
           Gestão aduaneira e custos de importação
         </p>
       </div>
+
+      <NewOperationForm projects={projects} />
 
       {operations.length === 0 ? (
         <div className="bg-white rounded-xl border border-gray-200 p-12 text-center">

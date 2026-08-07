@@ -7,6 +7,7 @@ import { logAudit } from "./audit";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { adminAction } from "./safe-action";
+import { getIrRate } from "./calculations";
 
 // ==================== ADMIN - CICLOS DE VENDA / DISTRIBUICAO ====================
 // Fecha o laco entre o lote fisico de importacao e o retorno pago a
@@ -76,6 +77,94 @@ async function recomputeCycle(cycleId: string) {
     where: { id: cycleId },
     data: { quantity, grossRevenue, totalCost, investorShare, companyShare },
   });
+}
+
+// Distribui o investorShare de um ciclo fechado entre os investimentos
+// confirmados da operacao, proporcional ao valor aportado por cada um.
+// Os campos gross/ir/netReturn do Investment sao acumulados (um investimento
+// pode receber parcelas de varios ciclos ao longo do tempo), com a aliquota
+// de IR recalculada sobre o total acumulado a cada fechamento.
+//
+// Preferencias de automacao do investidor (InvestmentSettings) sao aplicadas
+// aqui, no unico ponto em que dinheiro efetivamente muda de mao entre ciclos:
+// - autoReinvest: o rendimento liquido deste ciclo (netDelta) vira um novo
+//   Investment CONFIRMED na mesma operacao, em vez de saldo disponivel para
+//   saque. grossReturn/irAmount continuam acumulando normalmente (o IR e
+//   devido independente de reinvestimento, mantendo o Informe de IRPF correto).
+// - autoRedeem: se nao for reinvestido, o netDelta gera automaticamente uma
+//   WithdrawalRequest PENDING (ainda passa pela aprovacao normal do admin —
+//   nao ha transferencia PIX automatica na plataforma).
+async function distributeCycleReturn(cycleId: string) {
+  const cycle = await prisma.operationCycle.findUnique({ where: { id: cycleId } });
+  if (!cycle || cycle.investorShare <= 0) return;
+
+  const investments = await prisma.investment.findMany({
+    where: { operationId: cycle.operationId, status: "CONFIRMED" },
+    select: {
+      id: true,
+      userId: true,
+      amount: true,
+      grossReturn: true,
+      netReturn: true,
+      createdAt: true,
+      autoReinvest: true,
+      notifyTransit: true,
+      autoRedeem: true,
+      user: { select: { pixKey: true } },
+    },
+  });
+
+  const totalInvested = investments.reduce((s, i) => s + i.amount, 0);
+  if (totalInvested <= 0) return;
+
+  const now = new Date();
+
+  for (const inv of investments) {
+    const portion = cycle.investorShare * (inv.amount / totalInvested);
+    const grossReturn = (inv.grossReturn ?? 0) + portion;
+    const days = Math.floor((now.getTime() - new Date(inv.createdAt).getTime()) / 86400000);
+    const irAmount = grossReturn * getIrRate(days);
+    const netReturn = grossReturn - irAmount;
+    const netDelta = netReturn - (inv.netReturn ?? 0);
+
+    if (inv.autoReinvest && netDelta > 0) {
+      await prisma.$transaction([
+        prisma.investment.update({
+          where: { id: inv.id },
+          data: { grossReturn, irAmount, netReturn: inv.netReturn ?? 0 },
+        }),
+        prisma.investment.create({
+          data: {
+            userId: inv.userId,
+            operationId: cycle.operationId,
+            amount: netDelta,
+            status: "CONFIRMED",
+            autoReinvest: inv.autoReinvest,
+            notifyTransit: inv.notifyTransit,
+            autoRedeem: inv.autoRedeem,
+          },
+        }),
+      ]);
+      continue;
+    }
+
+    await prisma.investment.update({
+      where: { id: inv.id },
+      data: { grossReturn, irAmount, netReturn },
+    });
+
+    if (inv.autoRedeem && netDelta > 0 && inv.user.pixKey) {
+      await prisma.withdrawalRequest.create({
+        data: {
+          userId: inv.userId,
+          amount: netDelta,
+          pixKey: inv.user.pixKey,
+          status: "PENDING",
+          notes: "Solicitação automática (Resgate Automático ativado)",
+        },
+      });
+    }
+  }
 }
 
 function revalidateCycleRoutes(operationId: string) {
@@ -282,6 +371,7 @@ export const closeCycle = adminAction
       },
     });
 
+    await distributeCycleReturn(cycleId);
 
     await logAudit(session, "CYCLE_CLOSED", "OperationCycle", cycleId, {
       grossRevenue: cycle.grossRevenue,

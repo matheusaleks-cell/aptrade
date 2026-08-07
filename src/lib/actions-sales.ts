@@ -6,6 +6,7 @@ import { adminAction } from "./safe-action";
 import { revalidatePath } from "next/cache";
 import { logAudit } from "./audit";
 import { AUDIT } from "./audit-actions";
+import { createWithUniqueCode } from "./unique-code";
 
 // ==================== ADMIN - SALES ORDER MANAGEMENT ====================
 
@@ -76,26 +77,28 @@ const createSalesOrderSchema = z.object({
 export const createSalesOrder = adminAction
   .inputSchema(createSalesOrderSchema)
   .action(async ({ parsedInput: data, ctx: { session } }) => {
-    const orderNumber = `ORD-${Date.now()}`;
-
     try {
-      const order = await prisma.salesOrder.create({
-        data: {
-          orderNumber,
-          customerId: data.customerId,
-          products: data.products,
-          totalValue: data.totalValue,
-          paymentMethod: data.paymentMethod || null,
-          notes: data.notes || null,
-          sellerId: session.id,
-          status: "RASCUNHO",
-        },
-      });
+      const order = await createWithUniqueCode(
+        () => `ORD-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
+        (orderNumber) =>
+          prisma.salesOrder.create({
+            data: {
+              orderNumber,
+              customerId: data.customerId,
+              products: data.products,
+              totalValue: data.totalValue,
+              paymentMethod: data.paymentMethod || null,
+              notes: data.notes || null,
+              sellerId: session.id,
+              status: "RASCUNHO",
+            },
+          })
+      );
 
-      await logAudit(session, AUDIT.SALES_ORDER_CREATED, "SalesOrder", order.id, { orderNumber, totalValue: data.totalValue });
+      await logAudit(session, AUDIT.SALES_ORDER_CREATED, "SalesOrder", order.id, { orderNumber: order.orderNumber, totalValue: data.totalValue });
 
       revalidatePath("/admin/vendas");
-      return { success: true, data: { id: order.id, orderNumber } };
+      return { success: true, data: { id: order.id, orderNumber: order.orderNumber } };
     } catch (e: any) {
       if (e?.code === "P2002") {
         return { error: "Numero de pedido duplicado. Tente novamente." };

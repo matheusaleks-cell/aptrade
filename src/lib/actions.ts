@@ -15,7 +15,7 @@ import { isRateLimited } from "./rate-limiter";
 import { logAudit, getAuditLog as getAuditLogRaw } from "./audit";
 import { AUDIT } from "./audit-actions";
 import { z } from "zod";
-import { adminAction, investorAction } from "./safe-action";
+import { adminAction, investorAction, ownerAction } from "./safe-action";
 import { isValidCpfCnpj } from "./cpf-cnpj";
 import { lookupCnpj } from "./actions-lookup";
 import { redirect } from "next/navigation";
@@ -98,7 +98,10 @@ export async function loginPortalUser(formData: FormData) {
     return { error: "Acesso restrito a investidores e tomadores." };
 
   await setSessionCookie(result.token, config.sessionDurationDays);
-  redirect(result.user.role === "PROJECT_OWNER" ? "/dono-projeto" : "/investidor");
+  return {
+    success: true,
+    redirectUrl: result.user.role === "PROJECT_OWNER" ? "/dono-projeto" : "/investidor",
+  };
 }
 
 export async function completeLoginWithTotp(pendingToken: string, token2fa: string) {
@@ -150,7 +153,7 @@ export async function loginAdmin(formData: FormData) {
 
   const config = await getSystemConfig();
   await setSessionCookie(result.token, config.sessionDurationDays);
-  redirect("/admin");
+  return { success: true, redirectUrl: "/admin" };
 }
 
 export async function completeLoginAdminWithTotp(pendingToken: string, token2fa: string) {
@@ -606,6 +609,14 @@ export const getDashboardStats = adminAction.action(async () => {
     totalFaturamento,
     operations,
   };
+});
+
+export const getProjectOptions = adminAction.action(async () => {
+  const projects = await prisma.fundingProject.findMany({
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+  });
+  return { success: true, data: projects };
 });
 
 export const getRecentProjects = adminAction.action(async () => {
@@ -1654,6 +1665,88 @@ export const createWithdrawalRequest = investorAction
     return { success: true };
   });
 
+// ==================== PROJECT OWNER - SAQUES (REPASSE) ====================
+// Espelha o fluxo de saque do investidor (WithdrawalRequest e as actions de
+// aprovação do admin ja sao genericas por userId), mas a base de calculo do
+// saldo disponivel e o companyShare acumulado dos ciclos fechados dos
+// projetos do proprio tomador, em vez do netReturn do investidor.
+
+export async function getMyOwnerWithdrawals() {
+  const session = await getSession();
+  if (!session || session.role !== "PROJECT_OWNER") return { error: "Não autorizado." };
+
+  const [withdrawals, user, cycles] = await Promise.all([
+    prisma.withdrawalRequest.findMany({
+      where: { userId: session.id },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.user.findUnique({
+      where: { id: session.id },
+      select: { pixKey: true },
+    }),
+    prisma.operationCycle.findMany({
+      where: { status: "COMPLETED", operation: { project: { ownerId: session.id } } },
+      select: { companyShare: true },
+    }),
+  ]);
+
+  const totalShare = cycles.reduce((sum, c) => sum + c.companyShare, 0);
+  const totalWithdrawn = withdrawals
+    .filter((w) => w.status === "PAID" || w.status === "APPROVED")
+    .reduce((sum, w) => sum + w.amount, 0);
+  const pendingWithdrawals = withdrawals
+    .filter((w) => w.status === "PENDING")
+    .reduce((sum, w) => sum + w.amount, 0);
+  const availableBalance = Math.max(0, totalShare - totalWithdrawn - pendingWithdrawals);
+
+  return {
+    success: true,
+    withdrawals,
+    availableBalance,
+    pixKey: user?.pixKey ?? null,
+  };
+}
+
+export const createOwnerWithdrawalRequest = ownerAction
+  .inputSchema(z.object({ amount: z.number().positive("Valor deve ser positivo") }))
+  .action(async ({ parsedInput: { amount }, ctx: { session } }) => {
+    const user = await prisma.user.findUnique({
+      where: { id: session.id },
+      select: { pixKey: true },
+    });
+    if (!user?.pixKey) return { error: "Cadastre uma chave PIX antes de solicitar repasse." };
+
+    const cycles = await prisma.operationCycle.findMany({
+      where: { status: "COMPLETED", operation: { project: { ownerId: session.id } } },
+      select: { companyShare: true },
+    });
+    const totalShare = cycles.reduce((sum, c) => sum + c.companyShare, 0);
+
+    const existingWithdrawals = await prisma.withdrawalRequest.findMany({
+      where: { userId: session.id, status: { in: ["PENDING", "APPROVED", "PAID"] } },
+    });
+    const totalWithdrawn = existingWithdrawals.reduce((sum, w) => sum + w.amount, 0);
+    const available = totalShare - totalWithdrawn;
+
+    if (amount > available) return { error: `Saldo insuficiente. Disponível: R$ ${available.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}.` };
+
+    await prisma.withdrawalRequest.create({
+      data: { userId: session.id, amount, pixKey: user.pixKey, status: "PENDING" },
+    });
+
+    const config = await getSystemConfig();
+    if (config.notifyAdminsOnNewWithdrawal) {
+      await notifyAllAdmins(
+        "Nova solicitação de repasse",
+        `${session.name} solicitou um repasse de R$ ${amount.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}. Aguardando aprovação.`,
+        "INFO"
+      );
+    }
+
+    revalidatePath("/dono-projeto/saques");
+    return { success: true };
+  });
+
 // ==================== INVESTOR - NOTIFICAÇÕES ====================
 
 function isClientRole(role: string) {
@@ -1888,7 +1981,7 @@ export async function getAllWithdrawals() {
 
   const withdrawals = await prisma.withdrawalRequest.findMany({
     include: {
-      user: { select: { id: true, name: true, email: true, cpfCnpj: true } },
+      user: { select: { id: true, name: true, email: true, cpfCnpj: true, role: true } },
     },
     orderBy: { createdAt: "desc" },
   });
@@ -1922,6 +2015,7 @@ export const approveWithdrawal = adminAction
 
     revalidatePath("/admin/saques");
     revalidatePath("/investidor/saques");
+    revalidatePath("/dono-projeto/saques");
     return { success: true };
   });
 
@@ -1952,6 +2046,7 @@ export const rejectWithdrawal = adminAction
 
     revalidatePath("/admin/saques");
     revalidatePath("/investidor/saques");
+    revalidatePath("/dono-projeto/saques");
     return { success: true };
   });
 
@@ -1982,6 +2077,7 @@ export const markWithdrawalPaid = adminAction
 
     revalidatePath("/admin/saques");
     revalidatePath("/investidor/saques");
+    revalidatePath("/dono-projeto/saques");
     return { success: true };
   });
 

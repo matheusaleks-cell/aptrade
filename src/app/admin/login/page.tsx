@@ -33,6 +33,8 @@ export default function AdminLoginPage() {
         setRequiresTotp(true);
         setPendingToken(result.pendingToken);
         setLoading(false);
+      } else if (result?.redirectUrl) {
+        router.push(result.redirectUrl);
       }
     } catch (err: any) {
       console.error("Erro no login do admin:", err);

@@ -1,9 +1,10 @@
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getOpenOpportunities } from "@/lib/actions";
+import { getMarketTrendsForInvestor } from "@/lib/actions-market-trends";
 import { formatBRL } from "@/lib/calculations";
 import Link from "next/link";
-import { TrendingUp, Users, Clock, ArrowRight, ShieldCheck, Target } from "lucide-react";
+import { TrendingUp, Users, Clock, ArrowRight, ShieldCheck, Target, Flame } from "lucide-react";
 
 const RISK_LABEL: Record<string, string> = { BAIXO: "Risco Baixo", MEDIO: "Risco Médio", ALTO: "Risco Alto" };
 const RISK_CLASS: Record<string, string> = {
@@ -16,10 +17,16 @@ export default async function OportunidadesPage() {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const result = await getOpenOpportunities();
+  const [result, trendsRes] = await Promise.all([
+    getOpenOpportunities(),
+    getMarketTrendsForInvestor(),
+  ]);
   if ("error" in result) redirect("/login");
 
   const { data: operations, availableLimit, isQualified } = result;
+  const trendingCategories = new Set(
+    "data" in trendsRes && trendsRes.data ? trendsRes.data.map((t) => t.internalCategory) : []
+  );
 
   return (
     <div className="space-y-6 pb-12">
@@ -84,6 +91,15 @@ export default async function OportunidadesPage() {
                   <span className="px-2 py-0.5 text-[10px] font-bold rounded-full border border-gray-200 dark:border-white/[0.08] text-gray-500 dark:text-slate-400 uppercase tracking-wider">
                     Rating do Tomador: {op.ownerRating}
                   </span>
+                  {trendingCategories.has(op.productCategory) && (
+                    <Link
+                      href="/investidor/mercado"
+                      className="flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full border border-orange-500/20 bg-orange-500/10 text-orange-500 uppercase tracking-wider hover:bg-orange-500/20 transition-colors"
+                      title="Categoria em alta no Mercado Livre — ver Radar de Mercado"
+                    >
+                      <Flame size={10} /> Categoria em Alta
+                    </Link>
+                  )}
                 </div>
 
                 <div className="space-y-3 mb-5">

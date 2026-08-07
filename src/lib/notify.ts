@@ -26,12 +26,13 @@ export async function notify(
     // 1. Verificar preferências de privacidade do usuário no banco
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { 
-        email: true, 
+      select: {
+        email: true,
         name: true,
-        notifyTransactions: true, 
-        notifyDocuments: true, 
-        notifyOpportunities: true 
+        role: true,
+        notifyTransactions: true,
+        notifyDocuments: true,
+        notifyOpportunities: true
       },
     });
 
@@ -84,7 +85,7 @@ export async function notify(
 
           await webpush.sendNotification(
             pushConfig,
-            JSON.stringify({ title, message, type })
+            JSON.stringify({ title, message, type, role: user.role })
           );
         } catch (err: any) {
           console.error("[notify] Erro ao enviar web push:", err);

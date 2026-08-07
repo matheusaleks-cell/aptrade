@@ -63,7 +63,7 @@ serwist.addEventListeners();
 // Web Push (Fase 3.2): exibe a notificacao enviada por src/lib/notify.ts
 // (payload: JSON.stringify({ title, message, type })).
 self.addEventListener("push", (event: PushEvent) => {
-  let payload: { title?: string; message?: string; type?: string } = {};
+  let payload: { title?: string; message?: string; type?: string; role?: string } = {};
   try {
     payload = event.data?.json() ?? {};
   } catch {
@@ -75,7 +75,7 @@ self.addEventListener("push", (event: PushEvent) => {
     body: payload.message || "",
     icon: "/icon-192x192.png",
     badge: "/icon-192x192.png",
-    data: { type: payload.type || "INFO" },
+    data: { type: payload.type || "INFO", role: payload.role },
   };
 
   event.waitUntil(self.registration.showNotification(title, options));
@@ -84,7 +84,9 @@ self.addEventListener("push", (event: PushEvent) => {
 self.addEventListener("notificationclick", (event: NotificationEvent) => {
   event.notification.close();
 
-  const targetUrl = "/investidor/notificacoes";
+  const targetUrl = event.notification.data?.role === "PROJECT_OWNER"
+    ? "/dono-projeto/notificacoes"
+    : "/investidor/notificacoes";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {

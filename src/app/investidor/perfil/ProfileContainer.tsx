@@ -21,6 +21,7 @@ import {
 import Link from "next/link";
 import { PasswordForm } from "@/components/PasswordForm";
 import { updateInvestorSuitability, updateInvestorQualifiedStatus, updateMyProfile } from "@/lib/actions";
+import { getInvestorTaxReportPdf } from "@/lib/actions-pdf-export";
 import { lookupCep, lookupCnpj } from "@/lib/actions-lookup";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { BRAZILIAN_BANKS } from "@/lib/banks";
@@ -198,126 +199,20 @@ export function ProfileContainer({ profile }: ProfileContainerProps) {
     );
   };
 
-  // Impressão física do Informe de Rendimentos IRPF
-  const handlePrintTaxReport = () => {
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) {
-      toast.error("Por favor, permita popups para baixar o informe.");
+  // Geração do PDF real do Informe de Rendimentos IRPF (servidor, @react-pdf/renderer)
+  const [generatingTaxReport, setGeneratingTaxReport] = useState(false);
+  const handlePrintTaxReport = async () => {
+    setGeneratingTaxReport(true);
+    const res = await getInvestorTaxReportPdf();
+    setGeneratingTaxReport(false);
+    if ("error" in res) {
+      toast.error(res.error);
       return;
     }
-    
-    const investedThisYear = profile?.investedThisYear || 0;
-    const estYield = investedThisYear > 0 ? investedThisYear * 0.142 : 2840.00;
-    const estTax = estYield * 0.15;
-    const estNet = estYield - estTax;
-    
-    printWindow.document.write(`
-      <html>
-        <head>
-          <title>Informe de Rendimentos Financeiros - APTRADE</title>
-          <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1e293b; margin: 40px; line-height: 1.5; font-size: 13px; }
-            .header { border-bottom: 2px solid #0f172a; padding-bottom: 15px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: flex-end; }
-            .logo { font-size: 20px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: #0f172a; }
-            .title { font-size: 13px; font-weight: bold; text-transform: uppercase; margin-top: 5px; color: #475569; }
-            .year { font-size: 18px; font-weight: 800; color: #d97706; text-align: right; }
-            .section { margin-bottom: 20px; }
-            .section-title { font-size: 11px; font-weight: 700; background: #f1f5f9; padding: 6px 10px; text-transform: uppercase; border-left: 4px solid #d97706; color: #1e293b; letter-spacing: 0.5px; }
-            .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 8px; }
-            .label { font-size: 9px; text-transform: uppercase; color: #64748b; font-weight: bold; letter-spacing: 0.5px; }
-            .value { font-size: 13px; font-weight: bold; margin-top: 2px; color: #0f172a; }
-            table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-            th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; font-size: 11px; }
-            th { background: #f8fafc; font-weight: bold; color: #475569; text-transform: uppercase; font-size: 10px; }
-            .footer { margin-top: 40px; font-size: 9px; color: #64748b; text-align: center; border-top: 1px solid #e2e8f0; padding-top: 15px; }
-            @media print {
-              body { margin: 15px; }
-            }
-          </style>
-        </head>
-        <body>
-          <div class="header">
-            <div>
-              <div class="logo">APTRADE</div>
-              <div class="title">Comprovante de Rendimentos Pagos e Retidos na Fonte</div>
-            </div>
-            <div class="year">
-              Ano-Calendário<br>
-              <span style="font-size: 24px;">${new Date().getFullYear() - 1}</span>
-            </div>
-          </div>
-          
-          <div class="section">
-            <div class="section-title">1. Fonte Pagadora</div>
-            <div class="grid-2">
-              <div>
-                <div class="label">Razão Social</div>
-                <div class="value">APTRADE INTERMEDIAÇÃO DE NEGÓCIOS LTDA</div>
-              </div>
-              <div>
-                <div class="label">CNPJ</div>
-                <div class="value">42.189.302/0001-90</div>
-              </div>
-            </div>
-          </div>
-          
-          <div class="section">
-            <div class="section-title">2. Beneficiário</div>
-            <div class="grid-2">
-              <div>
-                <div class="label">Nome Completo</div>
-                <div class="value">${profile?.name}</div>
-              </div>
-              <div>
-                <div class="label">CPF</div>
-                <div class="value">${profile?.cpfCnpj || "—"}</div>
-              </div>
-            </div>
-          </div>
-          
-          <div class="section">
-            <div class="section-title">3. Rendimentos Sujeitos à Tributação Exclusiva (Renda Fixa / Mútuo Comercial)</div>
-            <table>
-              <thead>
-                <tr>
-                  <th>Especificação do Rendimento</th>
-                  <th>Valor Bruto (R$)</th>
-                  <th>Imposto de Renda Retido na Fonte (R$)</th>
-                  <th>Rendimento Líquido Recebido (R$)</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>Rendimento de Operações de Importação Coletiva (APTRADE Funding)</td>
-                  <td>R$ ${(estYield).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                  <td>R$ ${(estTax).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                  <td>R$ ${(estNet).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div class="section">
-            <div class="section-title">4. Informações Complementares</div>
-            <p style="font-size: 10px; color: #475569; margin-top: 8px; line-height: 1.4;">
-              Os rendimentos decorrentes de contratos de mútuo comercial de crowdfunding para operações logísticas de importação da APTRADE são retidos exclusivamente na fonte pagadora sob a alíquota regressiva de juros. Este documento é válido e emitido eletronicamente para fins da Declaração de Ajuste Anual do IRPF.
-            </p>
-          </div>
-          
-          <div class="footer">
-            Documento gerado automaticamente pela plataforma em ${new Date().toLocaleDateString("pt-BR")} às ${new Date().toLocaleTimeString("pt-BR")}.<br>
-            Código de Autenticação Digital: AP-${Math.random().toString(36).substring(2, 11).toUpperCase()}
-          </div>
-          
-          <script>
-            window.onload = function() {
-              window.print();
-            }
-          </script>
-        </body>
-      </html>
-    `);
-    printWindow.document.close();
+    const link = document.createElement("a");
+    link.href = `data:application/pdf;base64,${res.data}`;
+    link.download = `informe-rendimentos-${new Date().getFullYear() - 1}.pdf`;
+    link.click();
   };
 
   const getInitials = (name: string) => {
@@ -775,10 +670,11 @@ export function ProfileContainer({ profile }: ProfileContainerProps) {
                   
                   <div className="flex gap-2">
                     <button
-                      className="flex-1 text-xs font-bold bg-gradient-to-r from-[#F5C400] to-[#DF9A00] hover:shadow-[0_4px_15px_rgba(245,196,0,0.15)] text-black py-3 rounded-xl transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center gap-1.5"
+                      className="flex-1 text-xs font-bold bg-gradient-to-r from-[#F5C400] to-[#DF9A00] hover:shadow-[0_4px_15px_rgba(245,196,0,0.15)] text-black py-3 rounded-xl transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                       onClick={handlePrintTaxReport}
+                      disabled={generatingTaxReport}
                     >
-                      <FileText size={14} /> Informe IRPF
+                      <FileText size={14} /> {generatingTaxReport ? "Gerando..." : "Informe IRPF"}
                     </button>
                     {editMode ? (
                       <>

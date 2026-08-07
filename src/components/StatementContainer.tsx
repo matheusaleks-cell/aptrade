@@ -3,6 +3,8 @@
 import React, { useState, useMemo } from "react";
 import { formatBRL } from "@/lib/calculations";
 import { FileText, ArrowUpRight, ArrowDownRight, Calendar, Search, Printer, DollarSign, Percent } from "lucide-react";
+import { getInvestorStatementPdf } from "@/lib/actions-pdf-export";
+import { toast } from "sonner";
 
 interface RawEntry {
   id: string;
@@ -33,6 +35,7 @@ export function StatementContainer({ entries, saldoFinal }: StatementContainerPr
   const [filterType, setFilterType] = useState<"ALL" | "APORTE" | "RETORNO">("ALL");
   const [filterPeriod, setFilterPeriod] = useState<"ALL" | "30" | "90" | "180">("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const [generatingPdf, setGeneratingPdf] = useState(false);
 
   // Desmembrar os aportes e retornos em lançamentos individuais cronológicos
   const allLancamentos = useMemo(() => {
@@ -157,8 +160,18 @@ export function StatementContainer({ entries, saldoFinal }: StatementContainerPr
     );
   };
 
-  const handlePrint = () => {
-    window.print();
+  const handlePrint = async () => {
+    setGeneratingPdf(true);
+    const res = await getInvestorStatementPdf();
+    setGeneratingPdf(false);
+    if ("error" in res) {
+      toast.error(res.error);
+      return;
+    }
+    const link = document.createElement("a");
+    link.href = `data:application/pdf;base64,${res.data}`;
+    link.download = "extrato-aptrade.pdf";
+    link.click();
   };
 
   return (
@@ -174,10 +187,11 @@ export function StatementContainer({ entries, saldoFinal }: StatementContainerPr
 
         <button
           onClick={handlePrint}
-          className="flex items-center justify-center gap-2 bg-white/5 border border-white/10 hover:border-[#F5C400]/40 text-slate-200 hover:text-white px-4 py-2 rounded-xl text-sm font-semibold transition-all duration-300 cursor-pointer shadow-lg"
+          disabled={generatingPdf}
+          className="flex items-center justify-center gap-2 bg-white/5 border border-white/10 hover:border-[#F5C400]/40 text-slate-200 hover:text-white px-4 py-2 rounded-xl text-sm font-semibold transition-all duration-300 cursor-pointer shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Printer size={16} className="text-[#F5C400]" />
-          <span>Exportar PDF</span>
+          <span>{generatingPdf ? "Gerando..." : "Exportar PDF"}</span>
         </button>
       </div>
 

@@ -16,7 +16,7 @@ interface Withdrawal {
   status: string;
   notes: string | null;
   createdAt: Date | string;
-  user: { id: string; name: string; email: string; cpfCnpj: string | null };
+  user: { id: string; name: string; email: string; cpfCnpj: string | null; role: string };
 }
 
 export function SaquesAdminClient({ withdrawals }: { withdrawals: Withdrawal[] }) {
@@ -66,7 +66,7 @@ export function SaquesAdminClient({ withdrawals }: { withdrawals: Withdrawal[] }
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-gray-200 text-gray-500">
-            <th className="text-left py-3 px-3 font-medium">Investidor</th>
+            <th className="text-left py-3 px-3 font-medium">Solicitante</th>
             <th className="text-right py-3 px-3 font-medium">Valor</th>
             <th className="text-left py-3 px-3 font-medium">Chave PIX</th>
             <th className="text-center py-3 px-3 font-medium">Status</th>
@@ -78,7 +78,12 @@ export function SaquesAdminClient({ withdrawals }: { withdrawals: Withdrawal[] }
           {withdrawals.map((w) => (
             <tr key={w.id} className="border-b border-gray-50 hover:bg-gray-50 transition-colors">
               <td className="py-3 px-3">
-                <p className="font-semibold text-gray-800">{w.user.name}</p>
+                <div className="flex items-center gap-2">
+                  <p className="font-semibold text-gray-800">{w.user.name}</p>
+                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${w.user.role === "PROJECT_OWNER" ? "bg-purple-50 text-purple-600" : "bg-blue-50 text-blue-600"}`}>
+                    {w.user.role === "PROJECT_OWNER" ? "Tomador" : "Investidor"}
+                  </span>
+                </div>
                 <p className="text-xs text-gray-400">{w.user.email}</p>
               </td>
               <td className="py-3 px-3 text-right font-bold text-gray-900">{formatBRL(w.amount)}</td>

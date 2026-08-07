@@ -1,14 +1,13 @@
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getSimulations } from "@/lib/actions-simulations";
-import { getSystemConfig } from "@/lib/actions";
 import { SimulationProposals } from "@/components/SimulationProposals";
 
 export default async function SimuladorPage() {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const [res, systemConfig] = await Promise.all([getSimulations(), getSystemConfig()]);
+  const res = await getSimulations();
   const simulations = "data" in res && res.data ? res.data : [];
 
   return (
@@ -20,7 +19,7 @@ export default async function SimuladorPage() {
         </p>
       </div>
 
-      <SimulationProposals simulations={simulations} companyName={systemConfig.companyName} />
+      <SimulationProposals simulations={simulations} />
     </div>
   );
 }

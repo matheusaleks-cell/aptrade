@@ -33,9 +33,20 @@ import {
   confirmInvestment,
   requestInvestmentCancellation,
   createWithdrawalRequest,
+  createOwnerWithdrawalRequest,
 } from "../actions";
 import { registerCycleSale, deleteCycleSale, closeCycle } from "../actions-cycles";
 import { updateSimulationStatus } from "../actions-simulations";
+import { getSimulationProposalPdf } from "../actions-pdf-export";
+import { updateLotStatus } from "../actions-import-lots";
+import { getRecentTransactions } from "../actions-financial";
+import {
+  upsertCategoryMapping,
+  deleteCategoryMapping,
+  getMarketTrendsForInvestor,
+  getMarketTrendsForOwner,
+  getCategoryTrendHistory,
+} from "../actions-market-trends";
 
 
 describe("Testes de Integração - Ações de Contrato e Segurança (Fase 0)", () => {
@@ -515,6 +526,158 @@ describe("Testes de Integração - Ciclos Financeiros (Fase 7.1)", () => {
     expect(cycle!.companyShare).toBe(0);
   });
 
+  it("closeCycle distribui investorShare proporcionalmente entre os investimentos confirmados", async () => {
+    const investorA = await prisma.user.create({
+      data: { email: "dist-a@example.com", password: "x", name: "Investidor A", role: "INVESTOR", approved: true },
+    });
+    const investorB = await prisma.user.create({
+      data: { email: "dist-b@example.com", password: "x", name: "Investidor B", role: "INVESTOR", approved: true },
+    });
+    const invA = await prisma.investment.create({
+      data: { userId: investorA.id, operationId, amount: 30000, status: "CONFIRMED" },
+    });
+    const invB = await prisma.investment.create({
+      data: { userId: investorB.id, operationId, amount: 20000, status: "CONFIRMED" },
+    });
+
+    const lot = await prisma.importLot.create({
+      data: { batchCode: "LOTE-DIST", operationId, totalCostNationalized: 20000, quantityItems: 100 },
+    });
+    const saleRes = await registerCycleSale({
+      operationId,
+      lotId: lot.id,
+      buyerName: "Comprador Teste",
+      quantity: 100,
+      unitPrice: 500, // grossRevenue = 50000
+      saleDate: new Date().toISOString(),
+    });
+    const cycleId = saleRes.data?.data?.cycleId as string;
+
+    const cycleBefore = await prisma.operationCycle.findUniqueOrThrow({ where: { id: cycleId } });
+    // netProfit = 50000 - 10% - 5% - 20000 = 22500; investorShare (50%) = 11250
+    expect(cycleBefore.investorShare).toBeCloseTo(11250);
+
+    await closeCycle({ cycleId });
+
+    const updatedA = await prisma.investment.findUniqueOrThrow({ where: { id: invA.id } });
+    const updatedB = await prisma.investment.findUniqueOrThrow({ where: { id: invB.id } });
+
+    // Split proporcional: A tem 60% do capital (30k/50k), B tem 40% (20k/50k)
+    expect(updatedA.grossReturn).toBeCloseTo(11250 * 0.6);
+    expect(updatedB.grossReturn).toBeCloseTo(11250 * 0.4);
+    // Investimento recem-criado (0 dias) cai na faixa de IR de 22,5%
+    expect(updatedA.irAmount).toBeCloseTo(updatedA.grossReturn! * 0.225);
+    expect(updatedA.netReturn).toBeCloseTo(updatedA.grossReturn! - updatedA.irAmount!);
+
+    await prisma.investment.deleteMany({ where: { id: { in: [invA.id, invB.id] } } });
+    await prisma.user.deleteMany({ where: { id: { in: [investorA.id, investorB.id] } } });
+  });
+
+  it("closeCycle com autoReinvest: rendimento líquido vira novo Investment em vez de netReturn (Fase 2.1)", async () => {
+    const investor = await prisma.user.create({
+      data: { email: "reinvest@example.com", password: "x", name: "Investidor Reinvest", role: "INVESTOR", approved: true },
+    });
+    const inv = await prisma.investment.create({
+      data: { userId: investor.id, operationId, amount: 10000, status: "CONFIRMED", autoReinvest: true },
+    });
+
+    const lot = await prisma.importLot.create({
+      data: { batchCode: "LOTE-REINVEST", operationId, totalCostNationalized: 4000, quantityItems: 20 },
+    });
+    const saleRes = await registerCycleSale({
+      operationId,
+      lotId: lot.id,
+      buyerName: "Comprador Teste",
+      quantity: 20,
+      unitPrice: 500, // grossRevenue = 10000
+      saleDate: new Date().toISOString(),
+    });
+    const cycleId = saleRes.data?.data?.cycleId as string;
+    await closeCycle({ cycleId });
+
+    const original = await prisma.investment.findUniqueOrThrow({ where: { id: inv.id } });
+    expect(original.grossReturn).toBeGreaterThan(0);
+    // netReturn do investimento original NAO avanca — o liquido virou reaporte, nao saldo sacavel
+    expect(original.netReturn).toBe(0);
+
+    const reinvestment = await prisma.investment.findFirstOrThrow({
+      where: { userId: investor.id, operationId, id: { not: inv.id } },
+    });
+    expect(reinvestment.status).toBe("CONFIRMED");
+    expect(reinvestment.autoReinvest).toBe(true);
+    expect(reinvestment.amount).toBeCloseTo(original.grossReturn! - original.irAmount!);
+
+    await prisma.investment.deleteMany({ where: { userId: investor.id } });
+    await prisma.user.delete({ where: { id: investor.id } });
+  });
+
+  it("closeCycle com autoRedeem: rendimento líquido gera WithdrawalRequest PENDING automaticamente (Fase 2.1)", async () => {
+    const investor = await prisma.user.create({
+      data: { email: "autoredeem@example.com", password: "x", name: "Investidor AutoRedeem", role: "INVESTOR", approved: true, pixKey: "investor@pix.com" },
+    });
+    const inv = await prisma.investment.create({
+      data: { userId: investor.id, operationId, amount: 10000, status: "CONFIRMED", autoRedeem: true },
+    });
+
+    const lot = await prisma.importLot.create({
+      data: { batchCode: "LOTE-AUTOREDEEM", operationId, totalCostNationalized: 4000, quantityItems: 20 },
+    });
+    const saleRes = await registerCycleSale({
+      operationId,
+      lotId: lot.id,
+      buyerName: "Comprador Teste",
+      quantity: 20,
+      unitPrice: 500,
+      saleDate: new Date().toISOString(),
+    });
+    const cycleId = saleRes.data?.data?.cycleId as string;
+    await closeCycle({ cycleId });
+
+    const updated = await prisma.investment.findUniqueOrThrow({ where: { id: inv.id } });
+    expect(updated.netReturn).toBeGreaterThan(0);
+
+    const withdrawal = await prisma.withdrawalRequest.findFirstOrThrow({ where: { userId: investor.id } });
+    expect(withdrawal.status).toBe("PENDING");
+    expect(withdrawal.pixKey).toBe("investor@pix.com");
+    expect(withdrawal.amount).toBeCloseTo(updated.netReturn!);
+
+    await prisma.withdrawalRequest.deleteMany({ where: { userId: investor.id } });
+    await prisma.investment.deleteMany({ where: { userId: investor.id } });
+    await prisma.user.delete({ where: { id: investor.id } });
+  });
+
+  it("updateLotStatus só notifica investidores com notifyTransit ativo (Fase 2.1)", async () => {
+    const notifyOn = await prisma.user.create({
+      data: { email: "notify-on@example.com", password: "x", name: "Quer Notificação", role: "INVESTOR", approved: true },
+    });
+    const notifyOff = await prisma.user.create({
+      data: { email: "notify-off@example.com", password: "x", name: "Não Quer Notificação", role: "INVESTOR", approved: true },
+    });
+    const invOn = await prisma.investment.create({
+      data: { userId: notifyOn.id, operationId, amount: 1000, status: "CONFIRMED", notifyTransit: true },
+    });
+    const invOff = await prisma.investment.create({
+      data: { userId: notifyOff.id, operationId, amount: 1000, status: "CONFIRMED", notifyTransit: false },
+    });
+    const lot = await prisma.importLot.create({
+      data: { batchCode: "LOTE-NOTIFY", operationId, totalCostNationalized: 1000, quantityItems: 10, status: "PEDIDO_FEITO" },
+    });
+
+    mockSession = { id: "admin", email: "admin@example.com", name: "Admin", role: "ADMIN", approved: true };
+    const res = await updateLotStatus({ id: lot.id, newStatus: "TRANSITO" });
+    expect(res.data?.error).toBeUndefined();
+
+    const notifOn = await prisma.notification.findFirst({ where: { userId: notifyOn.id } });
+    const notifOff = await prisma.notification.findFirst({ where: { userId: notifyOff.id } });
+    expect(notifOn).not.toBeNull();
+    expect(notifOff).toBeNull();
+
+    await prisma.notification.deleteMany({ where: { userId: { in: [notifyOn.id, notifyOff.id] } } });
+    await prisma.investment.deleteMany({ where: { id: { in: [invOn.id, invOff.id] } } });
+    await prisma.importLot.delete({ where: { id: lot.id } });
+    await prisma.user.deleteMany({ where: { id: { in: [notifyOn.id, notifyOff.id] } } });
+  });
+
   it("closeCycle é irreversível: não permite fechar de novo nem remover venda de ciclo já fechado", async () => {
     const lot = await prisma.importLot.create({
       data: { batchCode: "LOTE-FECHADO", operationId, totalCostNationalized: 5000, quantityItems: 50 },
@@ -595,6 +758,59 @@ describe("Testes de Integração - Saldo de Saque (Fase 7.1)", () => {
   });
 });
 
+describe("Testes de Integração - Saque/Repasse do Tomador (Fase 1.2)", () => {
+  let ownerId: string;
+
+  beforeEach(async () => {
+    const owner = await prisma.user.create({
+      data: {
+        email: "owner-saque@example.com",
+        name: "Tomador Saque",
+        password: "hashed",
+        role: "PROJECT_OWNER",
+        approved: true,
+      },
+    });
+    ownerId = owner.id;
+    mockSession = { id: ownerId, email: owner.email, name: owner.name, role: "PROJECT_OWNER", approved: true };
+  });
+
+  afterEach(async () => {
+    await prisma.withdrawalRequest.deleteMany();
+    await prisma.cycleSale.deleteMany();
+    await prisma.operationCycle.deleteMany();
+    await prisma.fundingOperation.deleteMany();
+    await prisma.fundingProject.deleteMany();
+    await prisma.user.deleteMany();
+  });
+
+  it("bloqueia repasse sem chave PIX cadastrada", async () => {
+    const res = await createOwnerWithdrawalRequest({ amount: 100 });
+    expect(res.data?.error).toBe("Cadastre uma chave PIX antes de solicitar repasse.");
+  });
+
+  it("calcula saldo disponível a partir do companyShare de ciclos fechados do próprio projeto", async () => {
+    await prisma.user.update({ where: { id: ownerId }, data: { pixKey: "owner@pix.com" } });
+
+    const project = await prisma.fundingProject.create({
+      data: { name: "Projeto Tomador", productCategory: "Geral", ownerId, profitSplitPct: 0.5 },
+    });
+    const operation = await prisma.fundingOperation.create({
+      data: { operationCode: "OP-OWNER-SAQUE-01", projectId: project.id, totalAmount: 10000 },
+    });
+    await prisma.operationCycle.create({
+      data: { operationId: operation.id, cycleNumber: 1, status: "COMPLETED", companyShare: 500 },
+    });
+
+    const okRes = await createOwnerWithdrawalRequest({ amount: 500 });
+    expect(okRes.data?.error).toBeUndefined();
+    expect(okRes.data?.success).toBe(true);
+
+    const blockedRes = await createOwnerWithdrawalRequest({ amount: 1 });
+    expect(blockedRes.data?.error).toContain("Saldo insuficiente");
+  });
+});
+
 describe("Testes de Integração - Aceite de Simulação (Fase 7.1)", () => {
   let investorId: string;
   let ownerId: string;
@@ -670,6 +886,189 @@ describe("Testes de Integração - Aceite de Simulação (Fase 7.1)", () => {
 
     const finalSimulation = await prisma.simulation.findUnique({ where: { id: simulationId } });
     expect(finalSimulation!.status).toBe("ACEITA");
+  });
+
+  it("getSimulationProposalPdf gera o PDF para os lados envolvidos e bloqueia terceiros (Fase 1.4)", async () => {
+    // Renderização real de PDF (@react-pdf/renderer) é CPU-bound e pode passar do
+    // timeout padrão de 5s em máquinas sob carga — timeout maior só para este teste.
+    mockSession = { id: investorId, email: "sim-investor@example.com", name: "Investidor Sim", role: "INVESTOR", approved: true };
+    const investorRes = await getSimulationProposalPdf(simulationId);
+    expect(investorRes).not.toHaveProperty("error");
+    expect(typeof (investorRes as any).data).toBe("string");
+    expect((investorRes as any).data.length).toBeGreaterThan(0);
+
+    mockSession = { id: ownerId, email: "sim-owner@example.com", name: "Tomador Sim", role: "PROJECT_OWNER", approved: true };
+    const ownerRes = await getSimulationProposalPdf(simulationId);
+    expect(ownerRes).not.toHaveProperty("error");
+
+    const outsider = await prisma.user.create({
+      data: { email: "sim-outsider@example.com", name: "Investidor Estranho", password: "hashed", role: "INVESTOR" },
+    });
+    mockSession = { id: outsider.id, email: outsider.email, name: outsider.name, role: "INVESTOR", approved: true };
+    const outsiderRes = await getSimulationProposalPdf(simulationId);
+    expect((outsiderRes as any).error).toBe("Sem permissão.");
+  }, 15000);
+});
+
+describe("Testes de Integração - Paginação de Transações Recentes (Fase 2.7)", () => {
+  let operationId: string;
+  let cycleId: string;
+
+  beforeEach(async () => {
+    const investor = await prisma.user.create({
+      data: { email: "trans-investor@example.com", password: "x", name: "Investidor Transações", role: "INVESTOR", approved: true },
+    });
+    const project = await prisma.fundingProject.create({
+      data: { name: "Projeto Transações", productCategory: "Geral" },
+    });
+    const operation = await prisma.fundingOperation.create({
+      data: { operationCode: "OP-TRANS-01", projectId: project.id, totalAmount: 100000 },
+    });
+    operationId = operation.id;
+    const cycle = await prisma.operationCycle.create({
+      data: { operationId, cycleNumber: 1 },
+    });
+    cycleId = cycle.id;
+
+    // 3 investimentos em dias ímpares (1, 3, 5) e 3 vendas em dias pares (2, 4, 6) —
+    // intercalados propositalmente para expor o bug de paginar cada tabela à parte.
+    const day = (n: number) => new Date(2026, 0, n);
+    for (const d of [1, 3, 5]) {
+      const inv = await prisma.investment.create({
+        data: { userId: investor.id, operationId, amount: 100, status: "CONFIRMED" },
+      });
+      await prisma.investment.update({ where: { id: inv.id }, data: { createdAt: day(d) } });
+    }
+    for (const d of [2, 4, 6]) {
+      await prisma.cycleSale.create({
+        data: { cycleId, buyerName: `Comprador Dia ${d}`, quantity: 1, unitPrice: 100, totalValue: 100, saleDate: day(d) },
+      });
+    }
+
+    mockSession = { id: "admin", email: "admin@example.com", name: "Admin", role: "ADMIN", approved: true };
+  });
+
+  afterEach(async () => {
+    await prisma.cycleSale.deleteMany();
+    await prisma.operationCycle.deleteMany();
+    await prisma.investment.deleteMany();
+    await prisma.fundingOperation.deleteMany();
+    await prisma.fundingProject.deleteMany();
+    await prisma.user.deleteMany({ where: { email: "trans-investor@example.com" } });
+  });
+
+  it("página 2 reflete a ordenação cronológica combinada real, não o skip isolado de cada tabela", async () => {
+    // Ordem global desc por data: dia6(venda), dia5(aporte), dia4(venda), dia3(aporte), dia2(venda), dia1(aporte)
+    const page2 = await getRecentTransactions(2, 2);
+    expect(page2.total).toBe(6);
+    expect(page2.data).toHaveLength(2);
+    // Item correto da página 2: dia4 (venda) e dia3 (aporte) — a versão com bug
+    // retornava dia2/dia1 (esgotava os aportes ao pular 2 de cada tabela isoladamente).
+    expect(page2.data![0].description).toContain("Dia 4");
+    expect(page2.data![1].value).toBe(100);
+    expect(new Date(page2.data![0].date).getDate()).toBe(4);
+    expect(new Date(page2.data![1].date).getDate()).toBe(3);
+  });
+});
+
+describe("Testes de Integração - Radar de Mercado / Mercado Livre (Fase 5)", () => {
+  let ownerId: string;
+  let projectId: string;
+  let mappingId: string;
+
+  beforeEach(async () => {
+    mockSession = { id: "admin", email: "admin@example.com", name: "Admin", role: "ADMIN", approved: true };
+
+    const owner = await prisma.user.create({
+      data: { email: "mercado-owner@example.com", password: "x", name: "Tomador Mercado", role: "PROJECT_OWNER", approved: true },
+    });
+    ownerId = owner.id;
+
+    const project = await prisma.fundingProject.create({
+      data: { name: "Projeto Mercado", productCategory: "Eletrônicos", status: "ACTIVE", ownerId },
+    });
+    projectId = project.id;
+
+    const mappingRes = await upsertCategoryMapping({ internalCategory: "Eletrônicos", mlSiteId: "MLB", mlCategoryId: "MLB1430" });
+    if (!mappingRes.data?.data) throw new Error(`upsertCategoryMapping falhou no setup: ${JSON.stringify(mappingRes)}`);
+    mappingId = mappingRes.data.data.id;
+
+    // Dois snapshots (semanas diferentes) para exercitar o histórico
+    await prisma.marketTrendSnapshot.create({
+      data: {
+        mlSiteId: "MLB",
+        mlCategoryId: "MLB1430",
+        payloadJson: JSON.stringify([
+          { keyword: "fone bluetooth", url: "x", products: [{ id: "MLB1", title: "Fone X", price: 99.9, currencyId: "BRL", thumbnail: "https://x/img1.jpg", permalink: "https://x/1" }] },
+        ]),
+        fetchedAt: new Date(2026, 0, 1),
+      },
+    });
+    await prisma.marketTrendSnapshot.create({
+      data: {
+        mlSiteId: "MLB",
+        mlCategoryId: "MLB1430",
+        payloadJson: JSON.stringify([
+          { keyword: "carregador usb-c", url: "x", products: [{ id: "MLB2", title: "Carregador Y", price: 49.9, currencyId: "BRL", thumbnail: "https://x/img2.jpg", permalink: "https://x/2" }] },
+        ]),
+        fetchedAt: new Date(2026, 0, 8),
+      },
+    });
+  });
+
+  afterEach(async () => {
+    await prisma.marketTrendSnapshot.deleteMany();
+    await prisma.productCategoryMapping.deleteMany();
+    await prisma.fundingProject.deleteMany();
+    await prisma.user.deleteMany({ where: { email: "mercado-owner@example.com" } });
+  });
+
+  it("upsertCategoryMapping bloqueia categoria interna duplicada e deleteCategoryMapping remove", async () => {
+    const dup = await upsertCategoryMapping({ internalCategory: "Eletrônicos", mlSiteId: "MLB", mlCategoryId: "MLB9999" });
+    expect(dup.data?.error).toContain("já está mapeada");
+
+    const delRes = await deleteCategoryMapping({ id: mappingId });
+    expect(delRes.data?.success).toBe(true);
+    const remaining = await prisma.productCategoryMapping.findUnique({ where: { id: mappingId } });
+    expect(remaining).toBeNull();
+  });
+
+  it("getMarketTrendsForInvestor usa o snapshot mais recente e marca categoria ativa da APTRADE", async () => {
+    mockSession = { id: "any-investor", email: "investor@example.com", name: "Investidor", role: "INVESTOR", approved: true };
+    const res = await getMarketTrendsForInvestor();
+    expect(res.data).toHaveLength(1);
+    const trend = res.data![0];
+    expect(trend.internalCategory).toBe("Eletrônicos");
+    expect(trend.isActiveCategory).toBe(true);
+    // Snapshot mais recente (08/01), nao o mais antigo (01/01)
+    expect(trend.trends.map((t) => t.keyword)).toEqual(["carregador usb-c"]);
+    expect(trend.trends[0].products).toEqual([
+      { id: "MLB2", title: "Carregador Y", price: 49.9, currencyId: "BRL", thumbnail: "https://x/img2.jpg", permalink: "https://x/2" },
+    ]);
+  });
+
+  it("getMarketTrendsForOwner só devolve dados do próprio projeto e bloqueia terceiros", async () => {
+    mockSession = { id: ownerId, email: "mercado-owner@example.com", name: "Tomador Mercado", role: "PROJECT_OWNER", approved: true };
+    const res = await getMarketTrendsForOwner(projectId);
+    expect(res.data?.internalCategory).toBe("Eletrônicos");
+    expect(res.data?.trends.map((t) => t.keyword)).toEqual(["carregador usb-c"]);
+
+    const outsider = await prisma.user.create({
+      data: { email: "mercado-outsider@example.com", password: "x", name: "Outro Tomador", role: "PROJECT_OWNER" },
+    });
+    mockSession = { id: outsider.id, email: outsider.email, name: outsider.name, role: "PROJECT_OWNER", approved: true };
+    const outsiderRes = await getMarketTrendsForOwner(projectId);
+    expect(outsiderRes.error).toContain("não autorizado");
+
+    await prisma.user.delete({ where: { id: outsider.id } });
+  });
+
+  it("getCategoryTrendHistory devolve os snapshots do mais recente para o mais antigo", async () => {
+    mockSession = { id: "any-investor", email: "investor@example.com", name: "Investidor", role: "INVESTOR", approved: true };
+    const res = await getCategoryTrendHistory("MLB1430");
+    expect(res.data).toHaveLength(2);
+    expect(res.data![0].trends.map((t) => t.keyword)).toEqual(["carregador usb-c"]);
+    expect(res.data![1].trends.map((t) => t.keyword)).toEqual(["fone bluetooth"]);
   });
 });
 

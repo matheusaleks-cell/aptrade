@@ -2,13 +2,16 @@ import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getMyOperationDetailTomador } from "@/lib/actions-project-owner";
 import { getProjectTimeline } from "@/lib/actions-timeline";
+import { getMarketTrendsForOwner } from "@/lib/actions-market-trends";
 import { formatBRL, calcNationalization } from "@/lib/calculations";
 import Link from "next/link";
-import { ArrowLeft, Package, FileText, Clock, Ship, FileDown } from "lucide-react";
+import { ArrowLeft, Package, Clock, Ship } from "lucide-react";
 import { CargoPipeline } from "@/components/CargoPipeline";
 import { StatusBadge } from "@/components/StatusBadge";
 import { ProjectTimeline } from "@/components/ProjectTimeline";
 import { PaymentRequestsList } from "@/components/PaymentRequestsList";
+import { OwnerMarketTrendPanel } from "@/components/OwnerMarketTrendPanel";
+import { OperationDocumentsList } from "./OperationDocumentsList";
 import { prisma } from "@/lib/prisma";
 
 export default async function TomadorOperationDetailPage({
@@ -68,14 +71,19 @@ export default async function TomadorOperationDetailPage({
       })
     : null;
 
-  // Busca documentos específicos da operação
+  // Busca documentos específicos da operação (conteúdo resolvido sob demanda
+  // via getMyOperationDocumentContent, não trafega base64Data/storageKey aqui)
   const operationDocuments = await prisma.document.findMany({
     where: { operationId: id },
+    select: { id: true, name: true, category: true, type: true },
     orderBy: { createdAt: "desc" },
   });
 
   const timelineRes = await getProjectTimeline(operation.project.id);
   const timelineEvents = "data" in timelineRes && timelineRes.data ? timelineRes.data : [];
+
+  const trendRes = await getMarketTrendsForOwner(operation.project.id);
+  const marketTrend = "data" in trendRes && trendRes.data ? trendRes.data : null;
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto pb-12 animate-fade-in-up">
@@ -118,6 +126,8 @@ export default async function TomadorOperationDetailPage({
         </div>
         <CargoPipeline lots={operation.importLots} />
       </div>
+
+      <OwnerMarketTrendPanel trend={marketTrend} />
 
       {/* Timeline de Ciclos */}
       <div className="p-6 rounded-[28px] border border-white/[0.06] bg-white/[0.02] shadow-2xl space-y-4">
@@ -255,39 +265,7 @@ export default async function TomadorOperationDetailPage({
       </div>
 
       {/* Documentos da Operação */}
-      {operationDocuments.length > 0 && (
-        <div className="p-6 rounded-[28px] border border-white/[0.06] bg-white/[0.02] shadow-2xl space-y-4">
-          <div className="flex items-center gap-2 mb-2 border-b border-white/5 pb-3">
-            <FileText size={14} className="text-slate-400" />
-            <h2 className="text-sm font-semibold text-white">Documentos e Invoices da Operação</h2>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {operationDocuments.map((doc) => (
-              <div
-                key={doc.id}
-                className="flex items-center justify-between p-4 rounded-2xl border border-white/[0.03] bg-white/[0.015] hover:bg-white/[0.025] transition-all"
-              >
-                <div className="min-w-0 flex-1 pr-3">
-                  <p className="text-xs font-bold text-slate-200 truncate">{doc.name}</p>
-                  <p className="text-[10px] text-slate-500 mt-1">
-                    Categoria: {doc.category} · Tipo: {doc.type}
-                  </p>
-                </div>
-                {doc.base64Data && (
-                  <a
-                    href={doc.base64Data}
-                    download={doc.name}
-                    className="p-2 hover:bg-white/5 text-slate-400 hover:text-white rounded-lg transition-colors cursor-pointer"
-                    title="Baixar Documento"
-                  >
-                    <FileDown size={16} />
-                  </a>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      <OperationDocumentsList documents={operationDocuments} />
     </div>
   );
 }

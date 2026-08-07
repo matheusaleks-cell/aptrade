@@ -13,6 +13,7 @@ import {
   AlertTriangle,
   Search,
   FileStack,
+  TrendingUp,
 } from "lucide-react";
 import { ConfigRulesForm } from "./ConfigRulesForm";
 import { GeneralSettingsForm } from "./GeneralSettingsForm";
@@ -24,6 +25,7 @@ import { DocumentSettingsForm } from "./DocumentSettingsForm";
 import { ConfigHistoryTable } from "./ConfigHistoryTable";
 import { AuditLogTable } from "./AuditLogTable";
 import { DangerZoneForm } from "./DangerZoneForm";
+import { MarketTrendMappingForm } from "./MarketTrendMappingForm";
 import { TwoFactorPanel } from "@/components/account/TwoFactorPanel";
 
 
@@ -81,6 +83,7 @@ const tabs = [
   { key: "seguranca", label: "Segurança", icon: ShieldAlert },
   { key: "notificacoes", label: "Notificações", icon: Bell },
   { key: "documentos", label: "Documentos", icon: FileStack },
+  { key: "mercado", label: "Radar de Mercado", icon: TrendingUp },
   { key: "manutencao", label: "Manutenção", icon: PowerOff },
   { key: "auditoria", label: "Auditoria", icon: ClipboardList },
   { key: "historico", label: "Histórico", icon: History },
@@ -96,22 +99,34 @@ const searchIndex: { tab: TabKey; label: string; keywords: string }[] = [
   { tab: "seguranca", label: "Duração de sessão, bloqueio por tentativas, senha", keywords: "sessao login tentativas bloqueio senha seguranca jwt token lockout" },
   { tab: "notificacoes", label: "Alertas de saque/aporte para os admins", keywords: "notificacao alerta saque aporte admin sino" },
   { tab: "documentos", label: "Categorias de documento exigidas por perfil", keywords: "documento categoria kyc homologacao investidor tomador exigido" },
+  { tab: "mercado", label: "Mapeamento de categoria para Mercado Livre", keywords: "mercado livre tendencia trend categoria radar ml produto" },
   { tab: "manutencao", label: "Modo manutenção e mensagem de bloqueio", keywords: "manutencao bloqueio portal mensagem indisponivel" },
   { tab: "auditoria", label: "Log de aprovações, exclusões e decisões", keywords: "log auditoria acao aprovacao exclusao rastreio quem fez" },
   { tab: "historico", label: "Versões salvas das configurações", keywords: "historico configuracao versao quem alterou quando" },
   { tab: "risco", label: "Restaurar tudo para o padrão de fábrica", keywords: "reset restaurar padrao fabrica perigo risco danger zone" },
 ];
 
+interface CategoryMappingEntry {
+  id: string;
+  internalCategory: string;
+  mlSiteId: string;
+  mlCategoryId: string;
+}
+
 export function ConfiguracoesClient({
   config,
   history,
   auditLog,
   adminTotpEnabled,
+  categoryMappings,
+  productCategories,
 }: {
   config: SystemConfig;
   history: ConfigHistoryEntry[];
   auditLog: AuditLogEntry[];
   adminTotpEnabled: boolean;
+  categoryMappings: CategoryMappingEntry[];
+  productCategories: string[];
 }) {
   const [activeTab, setActiveTab] = useState<TabKey>("geral");
   const [search, setSearch] = useState("");
@@ -194,6 +209,7 @@ export function ConfiguracoesClient({
         )}
         {activeTab === "notificacoes" && <NotificationSettingsForm initialConfig={config} />}
         {activeTab === "documentos" && <DocumentSettingsForm initialConfig={config} />}
+        {activeTab === "mercado" && <MarketTrendMappingForm mappings={categoryMappings} productCategories={productCategories} />}
         {activeTab === "manutencao" && <MaintenanceSettingsForm initialConfig={config} />}
         {activeTab === "auditoria" && <AuditLogTable entries={auditLog} />}
         {activeTab === "historico" && <ConfigHistoryTable history={history} />}

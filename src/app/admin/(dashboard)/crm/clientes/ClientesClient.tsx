@@ -17,6 +17,13 @@ interface CustomerItem {
   email: string | null;
   phone: string | null;
   state: string | null;
+  city: string | null;
+  address: string | null;
+  category: string | null;
+  fantasyName: string | null;
+  stateRegistration: string | null;
+  responsibleName: string | null;
+  notes: string | null;
   totalSpent: number;
   ordersCount: number;
 }
@@ -36,6 +43,7 @@ export function ClientesClient({
 }) {
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
+  const [editingCustomer, setEditingCustomer] = useState<CustomerItem | null>(null);
   const [loading, setLoading] = useState(false);
   const [searchVal, setSearchVal] = useState(search);
   const totalPages = Math.ceil(total / 20);
@@ -52,19 +60,32 @@ export function ClientesClient({
     router.push(`/admin/crm/clientes?${params.toString()}`);
   }
 
-  async function handleCreate(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setLoading(true);
     const fd = new FormData(e.currentTarget);
     const data: Record<string, string> = {};
     fd.forEach((v, k) => { if (v) data[k] = v as string; });
-    const res = await createCustomer(data as any);
+    const res = editingCustomer
+      ? await updateCustomer({ id: editingCustomer.id, ...data } as any)
+      : await createCustomer(data as any);
     setLoading(false);
     const error = getActionError(res);
     if (error) { toast.error(error); return; }
-    toast.success("Cliente cadastrado!");
+    toast.success(editingCustomer ? "Cliente atualizado!" : "Cliente cadastrado!");
     setShowForm(false);
+    setEditingCustomer(null);
     router.refresh();
+  }
+
+  function handleStartEdit(customer: CustomerItem) {
+    setEditingCustomer(customer);
+    setShowForm(true);
+  }
+
+  function handleCancelForm() {
+    setShowForm(false);
+    setEditingCustomer(null);
   }
 
   async function handleDelete(id: string) {
@@ -98,7 +119,10 @@ export function ClientesClient({
           <option value="B2B">B2B</option>
           <option value="B2C">B2C</option>
         </select>
-        <button onClick={() => setShowForm(!showForm)} className="flex items-center gap-2 bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-emerald-700 transition-colors">
+        <button
+          onClick={() => { setEditingCustomer(null); setShowForm(!showForm); }}
+          className="flex items-center gap-2 bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-emerald-700 transition-colors"
+        >
           <Plus size={16} /> Novo Cliente
         </button>
       </div>
@@ -106,8 +130,8 @@ export function ClientesClient({
       {showForm && (
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold text-gray-700">Novo Cliente</h3>
-            {process.env.NODE_ENV !== "production" && (
+            <h3 className="text-sm font-semibold text-gray-700">{editingCustomer ? `Editar Cliente — ${editingCustomer.name}` : "Novo Cliente"}</h3>
+            {!editingCustomer && process.env.NODE_ENV !== "production" && (
               <button
                 type="button"
                 onClick={() => {
@@ -135,24 +159,24 @@ export function ClientesClient({
               </button>
             )}
           </div>
-          <form onSubmit={handleCreate} className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <input name="name" required placeholder="Nome *" className="px-3 py-2 border border-gray-300 rounded-lg text-sm" />
-            <input name="cpfCnpj" placeholder="CPF/CNPJ" className="px-3 py-2 border border-gray-300 rounded-lg text-sm" />
-            <select name="type" className="px-3 py-2 border border-gray-300 rounded-lg text-sm">
+          <form key={editingCustomer?.id ?? "new"} onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <input name="name" required defaultValue={editingCustomer?.name} placeholder="Nome *" className="px-3 py-2 border border-gray-300 rounded-lg text-sm" />
+            <input name="cpfCnpj" defaultValue={editingCustomer?.cpfCnpj ?? undefined} placeholder="CPF/CNPJ" className="px-3 py-2 border border-gray-300 rounded-lg text-sm" />
+            <select name="type" defaultValue={editingCustomer?.type ?? "B2B"} className="px-3 py-2 border border-gray-300 rounded-lg text-sm">
               <option value="B2B">B2B</option>
               <option value="B2C">B2C</option>
             </select>
-            <input name="email" type="email" placeholder="E-mail" className="px-3 py-2 border border-gray-300 rounded-lg text-sm" />
-            <input name="phone" placeholder="Telefone" className="px-3 py-2 border border-gray-300 rounded-lg text-sm" />
-            <input name="state" placeholder="Estado (UF)" className="px-3 py-2 border border-gray-300 rounded-lg text-sm" />
-            <input name="city" placeholder="Cidade" className="px-3 py-2 border border-gray-300 rounded-lg text-sm" />
-            <input name="address" placeholder="Endereço" className="px-3 py-2 border border-gray-300 rounded-lg text-sm" />
-            <input name="category" placeholder="Categoria" className="px-3 py-2 border border-gray-300 rounded-lg text-sm" />
+            <input name="email" type="email" defaultValue={editingCustomer?.email ?? undefined} placeholder="E-mail" className="px-3 py-2 border border-gray-300 rounded-lg text-sm" />
+            <input name="phone" defaultValue={editingCustomer?.phone ?? undefined} placeholder="Telefone" className="px-3 py-2 border border-gray-300 rounded-lg text-sm" />
+            <input name="state" defaultValue={editingCustomer?.state ?? undefined} placeholder="Estado (UF)" className="px-3 py-2 border border-gray-300 rounded-lg text-sm" />
+            <input name="city" defaultValue={editingCustomer?.city ?? undefined} placeholder="Cidade" className="px-3 py-2 border border-gray-300 rounded-lg text-sm" />
+            <input name="address" defaultValue={editingCustomer?.address ?? undefined} placeholder="Endereço" className="px-3 py-2 border border-gray-300 rounded-lg text-sm" />
+            <input name="category" defaultValue={editingCustomer?.category ?? undefined} placeholder="Categoria" className="px-3 py-2 border border-gray-300 rounded-lg text-sm" />
             <div className="md:col-span-3 flex gap-3">
               <button type="submit" disabled={loading} className="bg-emerald-600 text-white px-6 py-2 rounded-lg text-sm font-medium hover:bg-emerald-700 disabled:opacity-50">
-                {loading ? "Salvando..." : "Cadastrar"}
+                {loading ? "Salvando..." : editingCustomer ? "Salvar Alterações" : "Cadastrar"}
               </button>
-              <button type="button" onClick={() => setShowForm(false)} className="px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 rounded-lg">Cancelar</button>
+              <button type="button" onClick={handleCancelForm} className="px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 rounded-lg">Cancelar</button>
             </div>
           </form>
         </div>
@@ -195,9 +219,14 @@ export function ClientesClient({
                     <td className="py-2 px-3 text-right font-medium">{formatBRL(c.totalSpent)}</td>
                     <td className="py-2 px-3 text-center">{c.ordersCount}</td>
                     <td className="py-2 px-3 text-center">
-                      <button onClick={() => handleDelete(c.id)} className="p-1 hover:bg-red-50 rounded text-red-400 hover:text-red-600" title="Excluir">
-                        <Trash2 size={14} />
-                      </button>
+                      <div className="flex items-center justify-center gap-1">
+                        <button onClick={() => handleStartEdit(c)} className="p-1 hover:bg-gray-100 rounded text-gray-400 hover:text-gray-700" title="Editar">
+                          <Edit size={14} />
+                        </button>
+                        <button onClick={() => handleDelete(c.id)} className="p-1 hover:bg-red-50 rounded text-red-400 hover:text-red-600" title="Excluir">
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
