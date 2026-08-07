@@ -1,3 +1,5 @@
+"use client";
+
 import { TrendingUp, Clock, ExternalLink, Lightbulb, Flame, Award, Smartphone, Headphones, Tv, Laptop, Wrench, Package, Crown } from "lucide-react";
 import { useState } from "react";
 
