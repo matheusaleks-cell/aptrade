@@ -3,12 +3,17 @@
  * Execute com: npx tsx prisma/migrate-to-turso.ts
  */
 
+import "dotenv/config";
 import Database from "better-sqlite3";
 import { createClient } from "@libsql/client";
 import path from "node:path";
 
-const TURSO_URL = "libsql://aptrade-matheusaleks-cell.aws-us-west-2.turso.io";
-const TURSO_TOKEN = "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhIjoicnciLCJpYXQiOjE3ODIzMTg4MTQsImlkIjoiMDE5ZWZhNzktYWMwMS03YWNiLWJjMDQtYTczZWZmYWVhZTk3IiwicmlkIjoiMTAyMDFjNzYtZjYxMy00Y2I5LTkzMDAtNWU4NTM5NGNkMjQwIn0.9ruvhYMOqAMh25yecl_fShpZEcdOnkqsg3V9GPVSEqIvK-nBQS4MyRoQQWW9bkOrCsqJtW5IMnzKxzHHarqLAQ";
+const TURSO_URL = process.env.TURSO_DATABASE_URL;
+const TURSO_TOKEN = process.env.TURSO_AUTH_TOKEN;
+if (!TURSO_URL || !TURSO_TOKEN) {
+  console.error("TURSO_DATABASE_URL/TURSO_AUTH_TOKEN não configurados no ambiente. Defina-os antes de rodar este script.");
+  process.exit(1);
+}
 
 const dbPath = path.resolve(process.cwd(), "dev.db");
 const localDb = new Database(dbPath, { readonly: true });
