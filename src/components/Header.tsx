@@ -3,6 +3,7 @@
 import { Bell, Search, DollarSign, TrendingUp, Package, BarChart3 } from "lucide-react";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 import { getUsdBrlRate } from "@/lib/exchange";
 
@@ -21,6 +22,8 @@ interface HeaderProps {
 export function Header({ userName, role = "INVESTOR", unreadNotifications = 0, indicators }: HeaderProps) {
   const isInvestor = role !== "ADMIN";
   const [usd, setUsd] = useState(indicators?.usdRate ?? 0);
+  const [searchTerm, setSearchTerm] = useState("");
+  const router = useRouter();
 
   useEffect(() => {
     if (indicators?.usdRate) {
@@ -39,25 +42,28 @@ export function Header({ userName, role = "INVESTOR", unreadNotifications = 0, i
         : "bg-white border-b border-gray-200 px-8"
     }`}>
       <div className="flex items-center gap-4">
-        <div className="relative">
-          <Search className={`absolute left-3.5 top-1/2 -translate-y-1/2 ${
-            isInvestor ? "text-slate-500" : "text-gray-400"
-          }`} size={15} />
-          <input
-            type="text"
-            placeholder="Buscar transações ou operações..."
-            className={`pl-10 pr-12 py-2.5 text-xs rounded-xl focus:outline-none focus:ring-1 focus:border-transparent transition-all duration-300 ${
-              isInvestor
-                ? "bg-[#080B15]/40 border border-white/5 text-slate-200 placeholder:text-slate-600 focus:ring-[#F5C400]/40 focus:border-[#F5C400]/30 focus:bg-[#080B15]/70 w-64 focus:w-80 shadow-inner"
-                : "border border-gray-200 text-slate-800 placeholder:text-gray-455 focus:ring-emerald-500 w-56"
-            }`}
-          />
-          {isInvestor && (
-            <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[9px] font-bold font-mono text-slate-500 bg-white/5 border border-white/10 px-1.5 py-0.5 rounded select-none">
-              ⌘K
-            </span>
-          )}
-        </div>
+        {/* Busca global só no admin: leva para Usuários, que filtra por nome, e-mail, CPF/CNPJ ou empresa */}
+        {!isInvestor && (
+          <form
+            role="search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const q = searchTerm.trim();
+              router.push(q ? `/admin/usuarios?search=${encodeURIComponent(q)}` : "/admin/usuarios");
+            }}
+            className="relative"
+          >
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={15} />
+            <input
+              type="search"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Buscar pessoas (nome, e-mail, CPF/CNPJ)..."
+              aria-label="Buscar pessoas"
+              className="pl-10 pr-4 py-2.5 text-xs rounded-xl focus:outline-none focus:ring-1 focus:border-transparent transition-all duration-300 border border-gray-200 text-slate-800 placeholder:text-gray-400 focus:ring-emerald-500 w-72"
+            />
+          </form>
+        )}
       </div>
 
       <div className="flex items-center gap-4">
@@ -74,7 +80,7 @@ export function Header({ userName, role = "INVESTOR", unreadNotifications = 0, i
             {indicators?.monthSales != null && (
               <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-gray-50 rounded-lg border border-gray-100">
                 <TrendingUp size={12} className="text-blue-500" />
-                <span className="text-[10px] font-bold text-gray-500">Vendas/Mês</span>
+                <span className="text-[10px] font-bold text-gray-500">Vendas no mês</span>
                 <span className="text-[10px] font-semibold text-gray-800">
                   R$ {(indicators.monthSales / 1000).toFixed(1)}k
                 </span>

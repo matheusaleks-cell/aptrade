@@ -10,6 +10,7 @@ import {
   Tooltip,
   Legend,
 } from "recharts";
+import { statusLabel } from "@/components/StatusBadge";
 
 interface ChartData {
   name: string;
@@ -74,7 +75,7 @@ export function AdminCharts({ data }: { data: ChartData[] }) {
               <div key={item.name}>
                 <div className="flex items-center justify-between text-sm mb-1">
                   <span className="font-medium text-gray-700">{item.name}</span>
-                  <span className="text-xs text-gray-400">{item.status}</span>
+                  <span className="text-xs text-gray-400">{statusLabel(item.status)}</span>
                 </div>
                 <div className="flex h-3 rounded-full overflow-hidden bg-gray-100">
                   <div

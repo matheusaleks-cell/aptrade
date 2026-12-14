@@ -106,9 +106,11 @@ function ProductCard({ product, rank }: { product: Product; rank?: number }) {
 
         <div className="flex items-center justify-between pt-1.5 border-t border-white/[0.04]">
           <span className="text-xs font-black text-[#F5C400]">{formatPrice(product.price, product.currencyId)}</span>
-          <span className="text-[8.5px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.2 rounded-full">
-            +{product.soldQuantity ?? 100} vend.
-          </span>
+          {product.soldQuantity != null && (
+            <span className="text-[8.5px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.2 rounded-full">
+              +{product.soldQuantity} vend.
+            </span>
+          )}
         </div>
       </div>
     </a>

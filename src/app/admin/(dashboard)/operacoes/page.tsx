@@ -6,6 +6,7 @@ import { CycleManager } from "./CycleManager";
 import { PaymentRequestsPanel } from "./PaymentRequestsPanel";
 import { NewOperationForm } from "./NewOperationForm";
 import { Ship } from "lucide-react";
+import { statusLabel } from "@/components/StatusBadge";
 
 export default async function OperacoesPage() {
   const [operationsResult, projectOptionsResult] = await Promise.all([
@@ -64,7 +65,7 @@ export default async function OperacoesPage() {
                           : "bg-gray-100 text-gray-500"
                       }`}
                     >
-                      {op.status}
+                      {statusLabel(op.status)}
                     </span>
                     <OperationActions operationId={op.id} currentStatus={op.status} />
                   </div>

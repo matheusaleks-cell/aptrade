@@ -55,7 +55,7 @@ export default async function FinanceiroPage() {
         />
         <StatCard
           title="Capital em Giro"
-          value={formatBRL(stats?.salesOrdersTotal ?? 0)}
+          value={formatBRL(stats?.capitalEmGiro ?? 0)}
           icon={Banknote}
           variant="yellow"
         />

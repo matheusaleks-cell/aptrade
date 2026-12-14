@@ -10,6 +10,7 @@ import { adminAction } from "./safe-action";
 import { revalidatePath } from "next/cache";
 import { isValidCpfCnpj } from "./cpf-cnpj";
 import { getDownloadUrl, uploadBuffer, deleteObject } from "./storage";
+import { generateUniqueUsername } from "./credentials";
 
 // ==================== ADMIN - PROJECT OWNER ONBOARDING ====================
 
@@ -134,6 +135,8 @@ export async function createProjectOwnerAccount(projectId: string, formData: For
           name,
           companyName,
           email,
+          username: await generateUniqueUsername(name),
+          mustChangePassword: true,
           password: hashedPassword,
           role: "PROJECT_OWNER",
           personType: "PJ",
@@ -677,6 +680,8 @@ export const createProjectOwnerDirect = adminAction
       data: {
         name: data.name,
         email: data.email,
+        username: await generateUniqueUsername(data.name),
+        mustChangePassword: true,
         password: hashedPassword,
         role: "PROJECT_OWNER",
         cpfCnpj: data.cpfCnpj || null,

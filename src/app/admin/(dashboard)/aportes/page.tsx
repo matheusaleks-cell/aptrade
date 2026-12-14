@@ -1,9 +1,11 @@
-import { getPendingInvestments } from "@/lib/actions";
+import { getPendingInvestments, getInvestmentsWithoutContract } from "@/lib/actions";
 import { Wallet } from "lucide-react";
 import { AportesClient } from "./AportesClient";
 
 export default async function AportesPage() {
-  const result = await getPendingInvestments();
+  const [result, noContract] = await Promise.all([getPendingInvestments(), getInvestmentsWithoutContract()]);
+
+  const noContractList = "data" in noContract ? noContract.data ?? [] : [];
 
   if ("error" in result) {
     return <div className="p-6 text-red-600">Erro: {result.error}</div>;
@@ -27,6 +29,20 @@ export default async function AportesPage() {
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
         <AportesClient investments={result.data} />
       </div>
+
+      {noContractList.length > 0 && (
+        <div className="space-y-3">
+          <div>
+            <h2 className="text-lg font-bold text-gray-900">Aportes confirmados sem contrato</h2>
+            <p className="text-sm text-gray-500 mt-1">
+              Envie o contrato para que o investidor possa assiná-lo no portfólio.
+            </p>
+          </div>
+          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+            <AportesClient investments={noContractList} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

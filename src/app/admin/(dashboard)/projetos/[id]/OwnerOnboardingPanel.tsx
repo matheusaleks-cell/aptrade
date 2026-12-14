@@ -396,7 +396,9 @@ export function OwnerOnboardingPanel({
         <div className="flex items-center gap-2">
           <ShieldCheck size={16} className={ownerApproved ? "text-emerald-500" : "text-amber-500"} />
           <span className="text-sm font-medium text-gray-700">
-            {ownerApproved ? "Acesso liberado para este projeto" : "Aguardando aprovação do cadastro para este projeto"}
+            {ownerApproved
+              ? "Cadastro da empresa conferido pela Aptrade"
+              : "Cadastro ainda não conferido — confira os dados e os documentos da empresa abaixo (o tomador já entra no portal com o usuário gerado)"}
           </span>
         </div>
         {!ownerApproved && (
@@ -405,7 +407,7 @@ export function OwnerOnboardingPanel({
             disabled={approving}
             className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 transition-colors disabled:opacity-50"
           >
-            {approving ? "Liberando..." : "Liberar Acesso"}
+            {approving ? "Salvando..." : "Marcar cadastro como conferido"}
           </button>
         )}
       </div>

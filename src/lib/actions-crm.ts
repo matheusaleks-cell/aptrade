@@ -220,9 +220,8 @@ export const convertLeadToInvestor = adminAction
       return { error: "Lead precisa ter um email para ser convertido em investidor." };
     }
 
-    // Reaproveita o mesmo mecanismo de provisionamento de conta do cadastro inline do
-    // simulador: cria o User e envia um link de definicao de senha por e-mail, em vez de
-    // gerar uma senha temporaria em texto puro para o admin repassar manualmente.
+    // Mesmo provisionamento do cadastro do simulador: gera usuário + senha provisória,
+    // devolvidos ao admin para repassar; a troca de senha é obrigatória no 1º acesso.
     const created = await createUserWithInvite({
       role: "INVESTOR",
       name: lead.name,
@@ -251,7 +250,10 @@ export const convertLeadToInvestor = adminAction
     revalidatePath("/admin/investidores");
     return {
       success: true,
-      data: { userId: created.userId },
+      data: {
+        userId: created.userId,
+        credentials: [{ role: "Investidor", name: lead.name, username: created.username, tempPassword: created.tempPassword }],
+      },
     };
   });
 

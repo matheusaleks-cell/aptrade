@@ -22,7 +22,8 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { CargoPipeline } from "@/components/CargoPipeline";
 import { formatBRL } from "@/lib/calculations";
 import { getActionError } from "@/lib/safe-action-client";
-import { adminRevokeUserSession } from "@/lib/actions-users";
+import { adminRevokeUserSession, adminGenerateTempPassword } from "@/lib/actions-users";
+import { CredentialsDialog, type GeneratedCredential } from "@/components/CredentialsDialog";
 import { unlockInvestorAccount, resetInvestorPassword, deleteInvestor } from "@/lib/actions-investors";
 import { unlockProjectOwnerAccount, resetProjectOwnerPassword, deleteProjectOwner } from "@/lib/actions-project-owner";
 import { resetUserTotpAdmin } from "@/lib/actions-2fa";
@@ -40,6 +41,7 @@ export function UserProfileClient({ user }: { user: any }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<(typeof TABS)[number]["key"]>("overview");
   const [busy, setBusy] = useState(false);
+  const [newCredentials, setNewCredentials] = useState<GeneratedCredential[]>([]);
 
   const isOwner = user.role === "PROJECT_OWNER";
   const isInvestor = user.role === "INVESTOR";
@@ -56,16 +58,15 @@ export function UserProfileClient({ user }: { user: any }) {
   }
 
   async function handleResetPassword() {
-    const newPassword = window.prompt("Digite a nova senha para este usuário:");
-    if (!newPassword) return;
+    if (!window.confirm("Gerar uma nova senha provisória? A senha atual deixa de funcionar e a pessoa terá que criar uma nova no próximo acesso.")) return;
     setBusy(true);
-    const res = isOwner
-      ? await resetProjectOwnerPassword({ userId: user.id, newPassword })
-      : await resetInvestorPassword({ userId: user.id, newPassword });
+    const res = await adminGenerateTempPassword({ userId: user.id });
     setBusy(false);
     const error = getActionError(res);
     if (error) return toast.error(error);
-    toast.success("Senha redefinida com sucesso.");
+    const cred = res?.data?.data;
+    if (cred) setNewCredentials([cred]);
+    router.refresh();
   }
 
   async function handleResetTotp() {
@@ -102,6 +103,7 @@ export function UserProfileClient({ user }: { user: any }) {
 
   return (
     <div className="space-y-6">
+      <CredentialsDialog credentials={newCredentials} onClose={() => setNewCredentials([])} />
       {user.role !== "ADMIN" && (
         <div className="flex flex-wrap items-center gap-2">
           {isLocked && (
@@ -197,7 +199,7 @@ function OverviewTab({ user, isInvestor, isOwner }: { user: any; isInvestor: boo
           <>
             <StatCard label="Total Investido" value={formatBRL(user.stats.totalInvested)} />
             <StatCard label="Total Recebido" value={formatBRL(user.stats.totalReceived)} />
-            <StatCard label="ROI" value={`${user.stats.roi.toFixed(2)}%`} />
+            <StatCard label="Retorno s/ total aportado" value={`${user.stats.roi.toFixed(2)}%`} />
             <StatCard label="Projetos Ativos" value={user.stats.activeProjects} />
           </>
         )}
@@ -268,6 +270,7 @@ function DataTab({ user }: { user: any }) {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {fieldRow("Nome", user.name)}
           {fieldRow("E-mail", user.email)}
+          {fieldRow("Usuário de acesso", user.username)}
           {fieldRow("CPF/CNPJ", user.cpfCnpj)}
           {fieldRow("Telefone", user.phone)}
           {fieldRow("Razão Social", user.companyName)}

@@ -9,10 +9,11 @@ interface CashFlowData {
   operacional: number;
   lucroInvestidores: number;
   lucroEmpresa: number;
+  lucroAptrade?: number;
 }
 
 export function CashFlowBar({ data }: { data: CashFlowData }) {
-  const total = data.custoTotal + data.impostos + data.operacional + data.lucroInvestidores + data.lucroEmpresa;
+  const total = data.custoTotal + data.impostos + data.operacional + data.lucroInvestidores + data.lucroEmpresa + (data.lucroAptrade ?? 0);
   if (total === 0) {
     return <p className="text-sm text-gray-400 text-center py-4">Sem dados de fluxo de caixa.</p>;
   }
@@ -22,7 +23,8 @@ export function CashFlowBar({ data }: { data: CashFlowData }) {
     { label: "Impostos 8%", value: data.impostos, color: "bg-red-400" },
     { label: "Operacional 15%", value: data.operacional, color: "bg-amber-400" },
     { label: "Lucro Investidores", value: data.lucroInvestidores, color: "bg-emerald-500" },
-    { label: "Lucro Empresa", value: data.lucroEmpresa, color: "bg-blue-500" },
+    { label: "Lucro Tomador", value: data.lucroEmpresa, color: "bg-blue-500" },
+    { label: "Lucro Aptrade", value: data.lucroAptrade ?? 0, color: "bg-amber-500" },
   ];
 
   return (

@@ -129,7 +129,7 @@ export function verifyPendingTotpToken(token: string): string | null {
 }
 
 export type AuthOutcome =
-  | { user: SessionUser; token: string }
+  | { user: SessionUser; token: string; mustChangePassword: boolean }
   | { requiresTotp: true; pendingToken: string }
   | { error: "invalid" }
   | { error: "locked"; lockedUntil: Date };
@@ -140,7 +140,11 @@ export async function authenticateUser(
   userAgent?: string
 ): Promise<AuthOutcome> {
   const config = await getAuthSecurityConfig();
-  const user = await prisma.user.findUnique({ where: { email } });
+  // O campo aceita e-mail ou usuário (ex.: matheus.souza)
+  const login = email.trim().toLowerCase();
+  const user = await prisma.user.findFirst({
+    where: login.includes("@") ? { email: login } : { OR: [{ username: login }, { email: login }] },
+  });
   if (!user) return { error: "invalid" };
 
   if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
@@ -188,7 +192,13 @@ export async function authenticateUser(
     data: { userId: user.id, jti, userAgent: userAgent || null },
   });
 
-  return { user: sessionUser, token };
+  return { user: sessionUser, token, mustChangePassword: user.mustChangePassword };
+}
+
+/** Rota de troca obrigatória quando a senha ainda é provisória; null se está tudo certo. */
+export async function mustChangePasswordRedirect(userId: string): Promise<string | null> {
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { mustChangePassword: true } });
+  return u?.mustChangePassword ? "/trocar-senha" : null;
 }
 
 export type CompleteTotpLoginOutcome =

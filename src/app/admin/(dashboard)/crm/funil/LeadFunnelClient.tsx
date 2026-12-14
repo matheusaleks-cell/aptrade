@@ -14,6 +14,7 @@ import { getActionError } from "@/lib/safe-action-client";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatBRL } from "@/lib/calculations";
 import { toast } from "sonner";
+import { CredentialsDialog, type GeneratedCredential } from "@/components/CredentialsDialog";
 import {
   Plus,
   ChevronDown,
@@ -76,6 +77,7 @@ export function LeadFunnelClient({
   const [loading, setLoading] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [statusFilter, setStatusFilter] = useState("");
+  const [newCredentials, setNewCredentials] = useState<GeneratedCredential[]>([]);
   const [formLoading, setFormLoading] = useState(false);
 
   const inputClass =
@@ -166,13 +168,16 @@ export function LeadFunnelClient({
     if (error) {
       toast.error(error);
     } else if (result?.data?.data) {
-      toast.success("Lead convertido em investidor! Um link de acesso foi enviado por e-mail.");
+      toast.success("Lead convertido em investidor!");
+      const creds = (result.data.data as { credentials?: GeneratedCredential[] }).credentials;
+      if (creds?.length) setNewCredentials(creds);
       await fetchLeads(page, statusFilter);
     }
   }
 
   return (
     <div className="space-y-6">
+      <CredentialsDialog credentials={newCredentials} onClose={() => setNewCredentials([])} />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Funil de Leads</h1>

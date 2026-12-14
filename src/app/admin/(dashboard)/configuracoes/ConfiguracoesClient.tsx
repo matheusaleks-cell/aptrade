@@ -14,7 +14,9 @@ import {
   Search,
   FileStack,
   TrendingUp,
+  FileSignature,
 } from "lucide-react";
+import { ContractTemplateForm } from "./ContractTemplateForm";
 import { ConfigRulesForm } from "./ConfigRulesForm";
 import { GeneralSettingsForm } from "./GeneralSettingsForm";
 import { RegulatorySettingsForm } from "./RegulatorySettingsForm";
@@ -83,6 +85,7 @@ const tabs = [
   { key: "seguranca", label: "Segurança", icon: ShieldAlert },
   { key: "notificacoes", label: "Notificações", icon: Bell },
   { key: "documentos", label: "Documentos", icon: FileStack },
+  { key: "contrato", label: "Contrato", icon: FileSignature },
   { key: "mercado", label: "Radar de Mercado", icon: TrendingUp },
   { key: "manutencao", label: "Manutenção", icon: PowerOff },
   { key: "auditoria", label: "Auditoria", icon: ClipboardList },
@@ -120,6 +123,7 @@ export function ConfiguracoesClient({
   adminTotpEnabled,
   categoryMappings,
   productCategories,
+  contractTemplate,
 }: {
   config: SystemConfig;
   history: ConfigHistoryEntry[];
@@ -127,6 +131,7 @@ export function ConfiguracoesClient({
   adminTotpEnabled: boolean;
   categoryMappings: CategoryMappingEntry[];
   productCategories: string[];
+  contractTemplate: { template: string; defaultTemplate: string; isDefault: boolean; variables: { key: string; label: string }[] };
 }) {
   const [activeTab, setActiveTab] = useState<TabKey>("geral");
   const [search, setSearch] = useState("");
@@ -209,6 +214,14 @@ export function ConfiguracoesClient({
         )}
         {activeTab === "notificacoes" && <NotificationSettingsForm initialConfig={config} />}
         {activeTab === "documentos" && <DocumentSettingsForm initialConfig={config} />}
+        {activeTab === "contrato" && (
+          <ContractTemplateForm
+            initialTemplate={contractTemplate.template}
+            defaultTemplate={contractTemplate.defaultTemplate}
+            isDefault={contractTemplate.isDefault}
+            variables={contractTemplate.variables}
+          />
+        )}
         {activeTab === "mercado" && <MarketTrendMappingForm mappings={categoryMappings} productCategories={productCategories} />}
         {activeTab === "manutencao" && <MaintenanceSettingsForm initialConfig={config} />}
         {activeTab === "auditoria" && <AuditLogTable entries={auditLog} />}

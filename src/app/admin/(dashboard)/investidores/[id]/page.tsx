@@ -76,7 +76,7 @@ export default async function InvestorDetailPage({
           </p>
         </div>
         <div className="bg-white rounded-xl border border-gray-200 p-4">
-          <p className="text-xs font-medium text-gray-400 mb-1">ROI</p>
+          <p className="text-xs font-medium text-gray-400 mb-1">Retorno s/ total aportado</p>
           <p className="text-lg font-bold text-gray-900">
             {investor.stats.roi.toFixed(2)}%
           </p>

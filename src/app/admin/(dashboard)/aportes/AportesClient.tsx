@@ -128,9 +128,9 @@ export function AportesClient({ investments }: { investments: Investment[] }) {
                   <div className="flex items-center justify-center gap-1">
                     <button
                       onClick={() => handleConfirm(inv.id)}
-                      disabled={loading === inv.id}
-                      className="p-1.5 hover:bg-emerald-50 rounded-lg transition-colors"
-                      title="Confirmar aporte"
+                      disabled={loading === inv.id || !inv.user.approved}
+                      className="p-1.5 hover:bg-emerald-50 rounded-lg transition-colors disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                      title={inv.user.approved ? "Confirmar aporte" : "Aprove o KYC do investidor antes de confirmar"}
                     >
                       <CheckCircle2 size={16} className="text-emerald-500" />
                     </button>

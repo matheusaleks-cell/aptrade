@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getSession } from "@/lib/auth";
+import { getSession, mustChangePasswordRedirect } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { Sidebar } from "@/components/Sidebar";
 import { Header } from "@/components/Header";
@@ -24,6 +24,9 @@ export default async function ProjectOwnerLayout({
 }) {
   const session = await getSession();
   if (!session || session.role !== "PROJECT_OWNER") redirect("/login");
+  // Senha provisória: só libera a área depois da troca
+  const forceChange = await mustChangePasswordRedirect(session.id);
+  if (forceChange) redirect(forceChange);
 
   const unreadCount = await getUnreadNotificationCount();
 

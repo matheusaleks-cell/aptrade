@@ -230,7 +230,215 @@ export interface SimulatorInputs {
   salesTaxRate: number;
   opExRate: number;
   investorSplitPct: number;
+  /** % do lucro líquido que fica com a Aptrade (fração). Opcional: simulações antigas não têm. */
+  aptradeSharePct?: number;
   numBatches: number;
+  /**
+   * Pedido no formato da planilha de simulação da Aptrade: quantidade, FOB unitário
+   * (fobUnitUSD), frete e seguro TOTAIS em USD. Simulações antigas não têm.
+   */
+  orderQuantity?: number;
+  /** @deprecated versão anterior (FOB total); hoje o FOB é unitário */
+  fobTotalUSD?: number;
+  freightTotalUSD?: number;
+  insuranceTotalUSD?: number;
+  /** Alíquota de IPI (fração) */
+  ipiRate?: number;
+  /** Crédito presumido de ICMS sobre a base do ICMS (fração) */
+  icmsPresumedCreditPct?: number;
+  /** Honorários da Aptrade sobre a base do ICMS (fração) */
+  aptradeFeePct?: number;
+  /** Despesas aduaneiras do processo, item a item (R$) */
+  customsExpenses?: CustomsExpense[];
+  /** Plano de vendas do tomador por canal (fatia das vendas, preço e taxa do canal) */
+  salesChannels?: SalesChannelPlan[];
+}
+
+export interface SalesChannelPlan {
+  /** Chave de SALES_CHANNELS (LOJA_FISICA, MARKETPLACE, SITE_REDES, ATACADO) */
+  channel: string;
+  /** Fatia das unidades vendidas por este canal (fração) */
+  sharePct: number;
+  /** Preço de venda unitário neste canal (R$) */
+  price: number;
+  /** Taxa/comissão do canal sobre a venda (fração) — ex.: marketplace */
+  feePct: number;
+}
+
+export interface ChannelMix {
+  active: boolean;
+  totalShare: number;
+  /** Preço médio ponderado pelas fatias */
+  avgPrice: number;
+  /** Taxa média dos canais sobre a receita */
+  avgFeeRate: number;
+}
+
+/** Preço médio e taxa média do plano de vendas por canal. */
+export function channelMix(i: SimulatorInputs): ChannelMix {
+  const rows = (i.salesChannels ?? []).filter((c) => c.sharePct > 0);
+  const totalShare = rows.reduce((s, c) => s + c.sharePct, 0);
+  if (!rows.length || totalShare <= 0) return { active: false, totalShare: 0, avgPrice: i.salePricePerUnit, avgFeeRate: 0 };
+  const avgPrice = rows.reduce((s, c) => s + c.price * c.sharePct, 0) / totalShare;
+  const revenue = rows.reduce((s, c) => s + c.price * c.sharePct, 0);
+  const fees = rows.reduce((s, c) => s + c.price * c.sharePct * (c.feePct || 0), 0);
+  return { active: true, totalShare, avgPrice, avgFeeRate: revenue > 0 ? fees / revenue : 0 };
+}
+
+export interface CustomsExpense {
+  group: string;
+  label: string;
+  value: number;
+}
+
+export const CUSTOMS_EXPENSE_GROUPS = [
+  "Desembaraço aduaneiro",
+  "Despesas armador/agente",
+  "Despesas portuárias",
+  "Impostos federais/estaduais",
+  "Outras",
+] as const;
+
+/** Despesas típicas de um processo (base: simulação Aptrade nº 4739) */
+export const DEFAULT_CUSTOMS_EXPENSES: CustomsExpense[] = [
+  { group: "Desembaraço aduaneiro", label: "Despachante", value: 1621 },
+  { group: "Desembaraço aduaneiro", label: "S.D.A.", value: 350 },
+  { group: "Desembaraço aduaneiro", label: "Taxa expediente - despacho", value: 250 },
+  { group: "Despesas armador/agente", label: "Agente de frete", value: 262 },
+  { group: "Despesas portuárias", label: "Armazenagem terminal", value: 5600 },
+  { group: "Impostos federais/estaduais", label: "A.F.R.M.M.", value: 610.25 },
+  { group: "Impostos federais/estaduais", label: "Taxa SISCOMEX", value: 154.23 },
+  { group: "Outras", label: "Taxa administrativa", value: 360 },
+  { group: "Outras", label: "Fechamento de câmbio", value: 200 },
+  { group: "Outras", label: "Taxa de documentação", value: 40 },
+];
+
+/** Pedido no formato da planilha (quantidade + despesas aduaneiras)? */
+export function isOrderSheet(i: SimulatorInputs): boolean {
+  return (i.orderQuantity ?? 0) > 0 && Array.isArray(i.customsExpenses);
+}
+
+/** Deriva valores por unidade e o fator do ICMS a partir do pedido. */
+export function applyOrderTotals(inputs: SimulatorInputs): SimulatorInputs {
+  const out = { ...inputs, icmsFactor: inputs.icmsRate > 0 && inputs.icmsRate < 1 ? 1 - inputs.icmsRate : inputs.icmsFactor };
+  const q = inputs.orderQuantity ?? 0;
+  if (q > 0) {
+    out.freightUnitUSD = (inputs.freightTotalUSD ?? 0) / q;
+    out.insuranceUnitUSD = (inputs.insuranceTotalUSD ?? 0) / q;
+    out.fobTotalUSD = inputs.fobUnitUSD * q;
+  }
+  // Com plano de vendas por canal, o preço de venda é o médio ponderado
+  const mix = channelMix(inputs);
+  if (mix.active) out.salePricePerUnit = mix.avgPrice;
+  return out;
+}
+
+export interface ImportCostSheet {
+  quantity: number;
+  exchangeRate: number;
+  fobUSD: number;
+  freightUSD: number;
+  insuranceUSD: number;
+  fobBRL: number;
+  freightBRL: number;
+  insuranceBRL: number;
+  /** CIF = FOB + frete + seguro, em R$ */
+  cif: number;
+  ii: number;
+  /** IPI na importação (sobre CIF + II) */
+  ipi: number;
+  pis: number;
+  cofins: number;
+  customsExpenses: number;
+  /** Despesas que entram na nota de entrada (impostos federais/estaduais) */
+  customsTaxesInInvoice: number;
+  /** CIF + II + PIS + COFINS + despesas aduaneiras */
+  icmsSubtotal: number;
+  /** Subtotal / (1 − ICMS) — ICMS "por dentro" */
+  icmsBase: number;
+  icms: number;
+  /** IPI destacado na nota de saída (sobre a base do ICMS) */
+  ipiInvoice: number;
+  presumedCredit: number;
+  aptradeFee: number;
+  entryInvoiceProducts: number;
+  entryInvoiceTotal: number;
+  exitInvoiceProducts: number;
+  exitInvoiceTotal: number;
+  /** Desembolso total do pedido */
+  totalBRL: number;
+  totalUSD: number;
+  unitChinaBRL: number;
+  unitCostBRL: number;
+  unitCostUSD: number;
+}
+
+/**
+ * Custo do pedido calculado como a planilha "Simulação de importação" da Aptrade:
+ * CIF → II, IPI, PIS, COFINS → despesas aduaneiras → base do ICMS (por dentro) →
+ * ICMS, IPI da nota de saída, crédito presumido e honorários → desembolso total.
+ */
+export function importCostSheet(raw: SimulatorInputs, quantityOverride?: number): ImportCostSheet {
+  const i = applyOrderTotals(raw);
+  const q = quantityOverride ?? (i.orderQuantity && i.orderQuantity > 0 ? i.orderQuantity : 1);
+  const rate = i.exchangeRate;
+  const fobUSD = i.fobUnitUSD * q;
+  const freightUSD = i.freightUnitUSD * q;
+  const insuranceUSD = i.insuranceUnitUSD * q;
+  const fobBRL = fobUSD * rate;
+  const freightBRL = freightUSD * rate;
+  const insuranceBRL = insuranceUSD * rate;
+  const cif = fobBRL + freightBRL + insuranceBRL;
+  const ii = cif * i.iiRate;
+  const ipiRate = i.ipiRate ?? 0;
+  const ipi = (cif + ii) * ipiRate;
+  const pis = cif * i.pisRate;
+  const cofins = cif * i.cofinsRate;
+  const expenses = i.customsExpenses ?? [
+    { group: "Impostos federais/estaduais", label: "Taxa SISCOMEX", value: i.siscomexFixed },
+    { group: "Outras", label: "Custo operacional", value: i.custoOpFixed },
+  ];
+  const customsExpenses = expenses.reduce((sum, e) => sum + (e.value || 0), 0);
+  const customsTaxesInInvoice = expenses.filter((e) => e.group === "Impostos federais/estaduais").reduce((sum, e) => sum + (e.value || 0), 0);
+  const icmsSubtotal = cif + ii + pis + cofins + customsExpenses;
+  const icmsBase = i.icmsRate < 1 ? icmsSubtotal / (1 - i.icmsRate) : icmsSubtotal;
+  const icms = icmsBase * i.icmsRate;
+  const ipiInvoice = icmsBase * ipiRate;
+  const presumedCredit = icmsBase * (i.icmsPresumedCreditPct ?? 0);
+  const aptradeFee = icmsBase * (i.aptradeFeePct ?? 0);
+  const totalBRL = icmsBase + ipiInvoice - presumedCredit + aptradeFee;
+  return {
+    quantity: q,
+    exchangeRate: rate,
+    fobUSD,
+    freightUSD,
+    insuranceUSD,
+    fobBRL,
+    freightBRL,
+    insuranceBRL,
+    cif,
+    ii,
+    ipi,
+    pis,
+    cofins,
+    customsExpenses,
+    customsTaxesInInvoice,
+    icmsSubtotal,
+    icmsBase,
+    icms,
+    ipiInvoice,
+    presumedCredit,
+    aptradeFee,
+    entryInvoiceProducts: cif,
+    entryInvoiceTotal: cif + ii + ipi + pis + cofins + customsTaxesInInvoice,
+    exitInvoiceProducts: icmsBase,
+    exitInvoiceTotal: icmsBase + ipiInvoice,
+    totalBRL,
+    totalUSD: rate > 0 ? totalBRL / rate : 0,
+    unitChinaBRL: q > 0 ? fobBRL / q : 0,
+    unitCostBRL: q > 0 ? totalBRL / q : 0,
+    unitCostUSD: q > 0 && rate > 0 ? totalBRL / q / rate : 0,
+  };
 }
 
 export interface BatchProjection {
@@ -245,11 +453,16 @@ export interface BatchProjection {
   netProfit: number;
   investorShare: number;
   companyShare: number;
+  /** Parte da Aptrade no lote (simulações antigas não têm) */
+  aptradeShare?: number;
+  /** Honorários da Aptrade sobre a importação do lote (já dentro do custo) */
+  aptradeFee?: number;
   roi: number;
   nextCapital: number;
 }
 
-export function projectFutureBatches(inputs: SimulatorInputs): BatchProjection[] {
+export function projectFutureBatches(rawInputs: SimulatorInputs): BatchProjection[] {
+  const inputs = applyOrderTotals(rawInputs);
   const projections: BatchProjection[] = [];
   let capital = inputs.initialCapital;
 
@@ -269,12 +482,16 @@ export function projectFutureBatches(inputs: SimulatorInputs): BatchProjection[]
     const unitCostBeforeIcms = preTaxUnit / inputs.icmsFactor;
 
     // Per-unit cost includes the ICMS gross-up
-    const unitCostBRL = unitCostBeforeIcms;
+    const sheet = isOrderSheet(inputs) ? importCostSheet(inputs) : null;
+    const unitCostBRL = sheet ? sheet.unitCostBRL : unitCostBeforeIcms;
 
     // 2. Determine how many units we can buy with available capital
     // Total cost = units * unitCostBRL + siscomexFixed + custoOpFixed
-    const fixedCosts = inputs.siscomexFixed / inputs.icmsFactor + inputs.custoOpFixed;
-    const maxUnits = Math.max(0, Math.floor((capital - fixedCosts) / unitCostBRL));
+    // No formato planilha as despesas do processo já estão no custo unitário
+    const fixedCosts = sheet ? 0 : inputs.siscomexFixed / inputs.icmsFactor + inputs.custoOpFixed;
+    // Com pedido definido, cada lote repete o pedido (limitado ao capital disponível)
+    const affordable = Math.max(0, Math.floor((capital - fixedCosts) / unitCostBRL));
+    const maxUnits = inputs.orderQuantity && inputs.orderQuantity > 0 ? Math.min(affordable, inputs.orderQuantity) : affordable;
 
     if (maxUnits <= 0) {
       projections.push({
@@ -289,6 +506,7 @@ export function projectFutureBatches(inputs: SimulatorInputs): BatchProjection[]
         netProfit: 0,
         investorShare: 0,
         companyShare: 0,
+        aptradeShare: 0,
         roi: 0,
         nextCapital: capital,
       });
@@ -302,14 +520,17 @@ export function projectFutureBatches(inputs: SimulatorInputs): BatchProjection[]
 
     // 4. Deductions
     const salesTax = grossRevenue * inputs.salesTaxRate;
-    const opExpenses = grossRevenue * inputs.opExRate;
+    // Despesas operacionais + taxas dos canais de venda (comissão de marketplace etc.)
+    const opExpenses = grossRevenue * (inputs.opExRate + channelMix(inputs).avgFeeRate);
 
     // 5. Net profit
     const netProfit = grossRevenue - salesTax - opExpenses - totalImportCost;
 
-    // 6. Profit split
-    const investorShare = netProfit > 0 ? netProfit * inputs.investorSplitPct : 0;
-    const companyShare = netProfit > 0 ? netProfit - investorShare : 0;
+    // 6. Divisão: Aptrade tira o % dela; o restante vai para investidor (split) e tomador
+    const aptradeShare = netProfit > 0 ? netProfit * (inputs.aptradeSharePct ?? 0) : 0;
+    const distributable = netProfit > 0 ? netProfit - aptradeShare : 0;
+    const investorShare = distributable * inputs.investorSplitPct;
+    const companyShare = distributable - investorShare;
 
     // 7. ROI for investor
     const roi = capital > 0 ? parseFloat(((investorShare / capital) * 100).toFixed(2)) : 0;
@@ -330,6 +551,8 @@ export function projectFutureBatches(inputs: SimulatorInputs): BatchProjection[]
       netProfit,
       investorShare,
       companyShare,
+      aptradeShare,
+      aptradeFee: sheet ? (sheet.aptradeFee / sheet.quantity) * maxUnits : 0,
       roi,
       nextCapital,
     });

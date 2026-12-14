@@ -6,100 +6,66 @@ import { FileText, ArrowUpRight, ArrowDownRight, Calendar, Search, Printer, Doll
 import { getInvestorStatementPdf } from "@/lib/actions-pdf-export";
 import { toast } from "sonner";
 
-interface RawEntry {
-  id: string;
-  date: Date | string;
-  description: string;
-  amount: number;
-  returnVal: number;
-  status: string;
-  saldo: number;
-}
-
-interface StatementContainerProps {
-  entries: RawEntry[];
-  saldoFinal: number;
-}
+type LancamentoType = "APORTE" | "RETORNO" | "SAQUE";
 
 interface Lancamento {
   id: string;
-  date: Date;
+  date: Date | string;
   description: string;
-  type: "APORTE" | "RETORNO";
-  amount: number;
+  type: LancamentoType;
+  amount: number; // positivo = entra na posição; negativo = sai
   status: string;
-  saldo: number;
+  saldo: number; // posição na plataforma após este lançamento
 }
 
-export function StatementContainer({ entries, saldoFinal }: StatementContainerProps) {
-  const [filterType, setFilterType] = useState<"ALL" | "APORTE" | "RETORNO">("ALL");
+interface StatementContainerProps {
+  lancamentos: Lancamento[];
+  totals: { totalAportado: number; totalRetornos: number; totalSacado: number; posicao: number };
+}
+
+const TYPE_LABEL: Record<LancamentoType, string> = {
+  APORTE: "Aporte de capital",
+  RETORNO: "Rendimento recebido",
+  SAQUE: "Saque",
+};
+
+function statusInfo(l: Lancamento): { label: string; className: string } {
+  if (l.type === "SAQUE") return { label: "Pago", className: "bg-slate-500/10 text-slate-400" };
+  if (l.status === "SETTLED") return { label: "Liquidado", className: "bg-blue-500/10 text-blue-400" };
+  if (l.status === "CONFIRMED") return { label: "Ativo", className: "bg-emerald-500/10 text-emerald-400" };
+  return { label: "Pendente", className: "bg-amber-500/10 text-amber-400" };
+}
+
+export function StatementContainer({ lancamentos, totals }: StatementContainerProps) {
+  const [filterType, setFilterType] = useState<"ALL" | LancamentoType>("ALL");
   const [filterPeriod, setFilterPeriod] = useState<"ALL" | "30" | "90" | "180">("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [generatingPdf, setGeneratingPdf] = useState(false);
 
-  // Desmembrar os aportes e retornos em lançamentos individuais cronológicos
-  const allLancamentos = useMemo(() => {
-    const list: Lancamento[] = [];
-    let runningSaldo = 0;
-
-    // Percorre os investimentos ordenados cronologicamente do mais antigo para o mais recente para calcular o saldo corrente
-    const sortedRaw = [...entries].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-
-    for (const entry of sortedRaw) {
-      // 1. Lançamento do Aporte
-      runningSaldo += entry.amount;
-      list.push({
-        id: `${entry.id}-aporte`,
-        date: new Date(entry.date),
-        description: `Aporte de Capital — ${entry.description.replace("Aporte - ", "")}`,
-        type: "APORTE",
-        amount: -entry.amount,
-        status: entry.status === "PENDING" ? "PENDING" : "CONFIRMED",
-        saldo: runningSaldo,
-      });
-
-      // 2. Lançamento do Retorno (se houver rendimento pago)
-      if (entry.returnVal > 0) {
-        runningSaldo += entry.returnVal;
-        const returnDate = new Date(entry.date);
-        returnDate.setHours(returnDate.getHours() + 1); // Simula ocorrendo um pouco depois no mesmo dia
-        list.push({
-          id: `${entry.id}-retorno`,
-          date: returnDate,
-          description: `Rendimento Líquido Recebido — ${entry.description.replace("Aporte - ", "")}`,
-          type: "RETORNO",
-          amount: entry.returnVal,
-          status: "SETTLED",
-          saldo: runningSaldo,
-        });
-      }
-    }
-
-    // Ordena do mais recente para o mais antigo para visualização do extrato
-    return list.sort((a, b) => b.date.getTime() - a.date.getTime());
-  }, [entries]);
+  // Lançamentos já vêm do servidor com datas reais e saldo corrente calculado
+  const allLancamentos = useMemo(
+    () => lancamentos.map((l) => ({ ...l, date: new Date(l.date) })),
+    [lancamentos]
+  );
 
   // Aplicar filtros de busca, tipo e período
   const filteredLancamentos = useMemo(() => {
     let result = [...allLancamentos];
 
-    // Filtro por tipo
     if (filterType !== "ALL") {
       result = result.filter((l) => l.type === filterType);
     }
 
-    // Filtro por período
     if (filterPeriod !== "ALL") {
       const limitDate = new Date();
       limitDate.setDate(limitDate.getDate() - parseInt(filterPeriod));
       result = result.filter((l) => l.date >= limitDate);
     }
 
-    // Filtro por busca
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
-      result = result.filter((l) => 
-        l.description.toLowerCase().includes(query) || 
+      result = result.filter((l) =>
+        l.description.toLowerCase().includes(query) ||
         l.amount.toString().includes(query)
       );
     }
@@ -107,28 +73,8 @@ export function StatementContainer({ entries, saldoFinal }: StatementContainerPr
     return result;
   }, [allLancamentos, filterType, filterPeriod, searchQuery]);
 
-  // Cálculos dinâmicos com base nos lançamentos filtrados
-  const summary = useMemo(() => {
-    let aportado = 0;
-    let rendido = 0;
-
-    filteredLancamentos.forEach((l) => {
-      if (l.type === "APORTE") {
-        aportado += Math.abs(l.amount);
-      } else {
-        rendido += l.amount;
-      }
-    });
-
-    return {
-      aportado,
-      rendido,
-      saldoConsolidado: rendido - aportado,
-    };
-  }, [filteredLancamentos]);
-
   // Formatador tipográfico financeiro
-  const renderFinancialValue = (val: number, isTimeline = false) => {
+  const renderFinancialValue = (val: number, isTimeline = false, highlight = false) => {
     const isPositive = val >= 0;
     const absoluteVal = Math.abs(val);
     const formatted = formatBRL(absoluteVal);
@@ -205,7 +151,7 @@ export function StatementContainer({ entries, saldoFinal }: StatementContainerPr
             </div>
           </div>
           <p className="text-xl font-bold text-gray-900 dark:text-white mt-2">
-            {formatBRL(summary.aportado)}
+            {formatBRL(totals.totalAportado)}
           </p>
           <p className="text-[10px] text-gray-400 dark:text-slate-500 mt-1">Soma de todos os aportes</p>
         </div>
@@ -218,22 +164,22 @@ export function StatementContainer({ entries, saldoFinal }: StatementContainerPr
             </div>
           </div>
           <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-2">
-            {formatBRL(summary.rendido)}
+            {formatBRL(totals.totalRetornos)}
           </p>
           <p className="text-[10px] text-gray-400 dark:text-slate-500 mt-1">Rendimentos acumulados pagos</p>
         </div>
 
         <div className="bg-white dark:glass-card-fintech rounded-[28px] border border-gray-200 dark:border-white/[0.03] p-5 shadow-xl">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Saldo Líquido</p>
+            <p className="text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Posição Atual</p>
             <div className="w-7 h-7 rounded-lg bg-gray-50 dark:bg-white/[0.02] border border-gray-150 dark:border-white/[0.03] text-slate-400 flex items-center justify-center shrink-0">
               <FileText size={13} />
             </div>
           </div>
           <p className="text-xl font-bold text-gray-900 dark:text-white mt-2">
-            {formatBRL(saldoFinal)}
+            {formatBRL(totals.posicao)}
           </p>
-          <p className="text-[10px] text-gray-400 dark:text-slate-500 mt-1">Saldo consolidado em conta</p>
+          <p className="text-[10px] text-gray-400 dark:text-slate-500 mt-1">Aportes + rendimentos{totals.totalSacado > 0 ? " − saques pagos" : ""}</p>
         </div>
       </div>
 
@@ -274,6 +220,16 @@ export function StatementContainer({ entries, saldoFinal }: StatementContainerPr
               }`}
             >
               Rendimentos
+            </button>
+            <button
+              onClick={() => setFilterType("SAQUE")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                filterType === "SAQUE"
+                  ? "bg-white dark:bg-[#0C1322] text-slate-800 dark:text-white shadow"
+                  : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+              }`}
+            >
+              Saques
             </button>
           </div>
 
@@ -324,6 +280,8 @@ export function StatementContainer({ entries, saldoFinal }: StatementContainerPr
 
               {filteredLancamentos.map((lanc) => {
                 const isRetorno = lanc.type === "RETORNO";
+                const isSaida = lanc.amount < 0;
+                const st = statusInfo(lanc);
                 return (
                   <div key={lanc.id} className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-6 animate-fade-in-up">
                     <div className="absolute -left-[27px] sm:-left-[31px] w-6 h-6 sm:w-8 sm:h-8 rounded-full border border-gray-150 dark:border-white/10 bg-gray-50 dark:bg-[#080B15] text-slate-400 flex items-center justify-center transition-all">
@@ -339,14 +297,8 @@ export function StatementContainer({ entries, saldoFinal }: StatementContainerPr
                         <span className="text-[10px] sm:text-xs text-gray-400 dark:text-slate-500 font-semibold tracking-wider">
                           {new Date(lanc.date).toLocaleDateString("pt-BR", { day: "numeric", month: "short", year: "numeric" })}
                         </span>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full w-fit ${
-                          lanc.status === "SETTLED"
-                            ? "bg-blue-500/10 text-blue-400"
-                            : lanc.status === "CONFIRMED"
-                            ? "bg-emerald-500/10 text-emerald-400"
-                            : "bg-amber-500/10 text-amber-400"
-                        }`}>
-                          {lanc.status === "SETTLED" ? "Liquidado" : lanc.status === "CONFIRMED" ? "Ativo" : "Pendente"}
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full w-fit ${st.className}`}>
+                          {st.label}
                         </span>
                       </div>
                       <p className="text-sm font-semibold text-gray-800 dark:text-slate-200 mt-1 truncate">
@@ -355,7 +307,7 @@ export function StatementContainer({ entries, saldoFinal }: StatementContainerPr
                     </div>
 
                     <div className="text-left sm:text-right shrink-0 flex sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-4 sm:gap-1 pl-0 sm:pl-4">
-                      {renderFinancialValue(lanc.amount, true)}
+                      {renderFinancialValue(lanc.amount, true, isRetorno)}
                       <span className="text-[10px] text-gray-400 dark:text-slate-500">
                         Saldo: <strong className="text-slate-700 dark:text-slate-350">{formatBRL(lanc.saldo)}</strong>
                       </span>
@@ -369,6 +321,7 @@ export function StatementContainer({ entries, saldoFinal }: StatementContainerPr
             <div className="block md:hidden space-y-4">
               {filteredLancamentos.map((lanc, index) => {
                 const isRetorno = lanc.type === "RETORNO";
+                const isSaida = lanc.amount < 0;
                 
                 const lancDateStr = new Date(lanc.date).toLocaleDateString("pt-BR", { day: "numeric", month: "long" });
                 const prevLanc = index > 0 ? filteredLancamentos[index - 1] : null;
@@ -398,21 +351,21 @@ export function StatementContainer({ entries, saldoFinal }: StatementContainerPr
                             ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400" 
                             : "bg-white/[0.03] border-white/[0.08] text-[#F5C400]"
                         }`}>
-                          {isRetorno ? <ArrowUpRight size={16} /> : <ArrowDownRight size={16} />}
+                          {isSaida ? <ArrowUpRight size={16} /> : <ArrowDownRight size={16} />}
                         </div>
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-slate-200 truncate leading-snug">
-                            {isRetorno ? "Rendimento Recebido" : "Aporte de Capital"}
+                            {TYPE_LABEL[lanc.type]}
                           </p>
                           <p className="text-[9px] text-slate-450 truncate mt-0.5 leading-none">
-                            {lanc.description.replace("Aporte de Capital — ", "").replace("Rendimento Líquido Recebido — ", "").replace("Aporte de Capital — ", "")}
+                            {lanc.description.split(" — ").slice(1).join(" — ")}
                           </p>
                         </div>
                       </div>
                       
                       <div className="text-right shrink-0">
                         <div className={`text-xs font-black tracking-tight ${isRetorno ? "text-emerald-500" : "text-slate-300"}`}>
-                          {isRetorno ? "+" : "-"} {formatBRL(Math.abs(lanc.amount)).replace("R$", "").trim()}
+                          {isSaida ? "-" : "+"} {formatBRL(Math.abs(lanc.amount)).replace("R$", "").trim()}
                         </div>
                         <span className="text-[8px] text-slate-500 block mt-0.5">
                           Saldo: {formatBRL(lanc.saldo).replace("R$", "").trim()}

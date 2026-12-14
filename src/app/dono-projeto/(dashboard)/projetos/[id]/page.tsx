@@ -12,6 +12,7 @@ import { ProjectTimeline } from "@/components/ProjectTimeline";
 import { PaymentRequestsList } from "@/components/PaymentRequestsList";
 import { OwnerMarketTrendPanel } from "@/components/OwnerMarketTrendPanel";
 import { OperationDocumentsList } from "./OperationDocumentsList";
+import { ProjectSalesPanel } from "@/components/ProjectSalesPanel";
 import { prisma } from "@/lib/prisma";
 
 export default async function TomadorOperationDetailPage({
@@ -105,6 +106,9 @@ export default async function TomadorOperationDetailPage({
           <StatusBadge status={operation.status} />
         </div>
       </div>
+
+      {/* Vendas e estoque: o tomador registra o que vendeu */}
+      <ProjectSalesPanel projectId={operation.project.id} canRegister />
 
       {/* Cobranças */}
       <PaymentRequestsList operationId={operation.id} />

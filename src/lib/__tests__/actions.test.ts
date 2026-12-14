@@ -62,21 +62,8 @@ describe("Testes de Integração - Ações de Contrato e Segurança (Fase 0)", (
     console.log("Inicializando banco de teste SQLite em memoria/arquivo local...");
     execSync("npx prisma db push --accept-data-loss", { stdio: "inherit" });
   }, 30000);
-
-  afterAll(async () => {
-    // Desconecta o Prisma
-    await prisma.$disconnect();
-    // Apaga o banco de teste temporário
-    if (existsSync(dbPath)) {
-      try {
-        unlinkSync(dbPath);
-        const journalPath = `${dbPath}-journal`;
-        if (existsSync(journalPath)) {
-          unlinkSync(journalPath);
-        }
-      } catch (e) {}
-    }
-  });
+  // A limpeza do test.db fica no afterAll de nível superior (fim do arquivo):
+  // os demais blocos "describe" usam o mesmo banco criado aqui.
 
   beforeEach(async () => {
     mockSession = null;
@@ -871,7 +858,8 @@ describe("Testes de Integração - Aceite de Simulação (Fase 7.1)", () => {
 
     const operation = await prisma.fundingOperation.findFirst({ where: { projectId: project!.id } });
     expect(operation).not.toBeNull();
-    expect(operation!.totalAmount).toBe(20000);
+    // Meta de captação = aporte dos investidores (capital próprio do tomador não é captado)
+    expect(operation!.totalAmount).toBe(15000);
     expect(operation!.fundedAmount).toBe(15000);
 
     const investment = await prisma.investment.findFirst({ where: { operationId: operation!.id } });
@@ -1072,3 +1060,15 @@ describe("Testes de Integração - Radar de Mercado / Mercado Livre (Fase 5)", (
   });
 });
 
+
+// Roda uma única vez, depois de todos os blocos: desconecta e apaga o banco de teste.
+afterAll(async () => {
+  await prisma.$disconnect();
+  for (const p of [dbPath, `${dbPath}-journal`]) {
+    if (existsSync(p)) {
+      try {
+        unlinkSync(p);
+      } catch (e) {}
+    }
+  }
+});

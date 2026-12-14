@@ -4,6 +4,9 @@ import { getProjectTimeline } from "@/lib/actions-timeline";
 import { parseDocCategories } from "@/lib/doc-categories";
 import { OwnerOnboardingPanel } from "./OwnerOnboardingPanel";
 import { RiskRatingPanel } from "./RiskRatingPanel";
+import { ProjectDocumentsPanel } from "./ProjectDocumentsPanel";
+import { ProjectProductsPanel } from "./ProjectProductsPanel";
+import { ProfitSplitPanel } from "./ProfitSplitPanel";
 import { ProjectTimeline } from "@/components/ProjectTimeline";
 import { notFound } from "next/navigation";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -35,7 +38,13 @@ export default async function ProjectDetailPage({
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">{project.name}</h1>
-        <p className="text-sm text-gray-500 mt-1">{project.productCategory}</p>
+        <p className="text-sm text-gray-500 mt-1">
+          {[
+            project.ncm ? `NCM ${project.ncm}` : null,
+            project.productCategory && project.productCategory !== project.ncm && project.productCategory !== "Importacao" ? project.productCategory : null,
+            project.originCountry ? `Origem: ${project.originCountry}` : null,
+          ].filter(Boolean).join(" · ") || "—"}
+        </p>
       </div>
 
       <div className="bg-white rounded-xl border border-gray-200 p-6">
@@ -60,6 +69,16 @@ export default async function ProjectDetailPage({
         )}
       </div>
 
+      <ProfitSplitPanel
+        projectId={project.id}
+        initialAptradePct={project.aptradeSharePct ?? 0}
+        initialInvestorPct={project.profitSplitPct}
+      />
+
+      <ProjectProductsPanel projectId={project.id} />
+
+      <ProjectDocumentsPanel projectId={project.id} />
+
       <RiskRatingPanel
         projectId={project.id}
         initialRiskLevel={project.riskLevel}
@@ -70,7 +89,7 @@ export default async function ProjectDetailPage({
         <div className="flex items-center gap-2 mb-4">
           <FolderOpen size={18} className="text-gray-500" />
           <h3 className="text-sm font-semibold text-gray-700">
-            Cadastro da Empresa e Liberação de Acesso do Tomador
+            Cadastro do tomador (empresa)
           </h3>
         </div>
         <OwnerOnboardingPanel

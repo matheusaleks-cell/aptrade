@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "./prisma";
+import { requiredDocsFor } from "./project-documents";
 import {
   authenticateUser,
   setSessionCookie,
@@ -85,7 +86,7 @@ export async function loginPortalUser(formData: FormData) {
   const result = await authenticateUser(email, password, userAgent);
   if ("error" in result) {
     if (result.error === "locked") return { error: formatLockoutError(result.lockedUntil) };
-    return { error: "E-mail ou senha inválidos." };
+    return { error: "Usuário/e-mail ou senha inválidos." };
   }
 
   if ("requiresTotp" in result && result.requiresTotp) {
@@ -100,7 +101,9 @@ export async function loginPortalUser(formData: FormData) {
   await setSessionCookie(result.token, config.sessionDurationDays);
   return {
     success: true,
-    redirectUrl: result.user.role === "PROJECT_OWNER" ? "/dono-projeto" : "/investidor",
+    redirectUrl: result.mustChangePassword
+      ? "/trocar-senha"
+      : result.user.role === "PROJECT_OWNER" ? "/dono-projeto" : "/investidor",
   };
 }
 
@@ -139,7 +142,7 @@ export async function loginAdmin(formData: FormData) {
   const result = await authenticateUser(email, password, userAgent);
   if ("error" in result) {
     if (result.error === "locked") return { error: formatLockoutError(result.lockedUntil) };
-    return { error: "E-mail ou senha inválidos." };
+    return { error: "Usuário/e-mail ou senha inválidos." };
   }
 
   if ("requiresTotp" in result && result.requiresTotp) {
@@ -153,7 +156,7 @@ export async function loginAdmin(formData: FormData) {
 
   const config = await getSystemConfig();
   await setSessionCookie(result.token, config.sessionDurationDays);
-  return { success: true, redirectUrl: "/admin" };
+  return { success: true, redirectUrl: result.mustChangePassword ? "/trocar-senha" : "/admin" };
 }
 
 export async function completeLoginAdminWithTotp(pendingToken: string, token2fa: string) {
@@ -202,12 +205,24 @@ export async function updateMyPassword(formData: FormData) {
     return { error: `A nova senha deve ter pelo menos ${config.passwordMinLength} caracteres.` };
   }
 
+  if (newPass === current) return { error: "A nova senha precisa ser diferente da atual." };
+
   const hash = await hashPassword(newPass);
-  await prisma.user.update({ where: { id: session.id }, data: { password: hash } });
-  return { success: true };
+  // Trocar a senha encerra a obrigatoriedade de troca do primeiro acesso
+  await prisma.user.update({ where: { id: session.id }, data: { password: hash, mustChangePassword: false } });
+  return {
+    success: true,
+    redirectUrl: session.role === "ADMIN" ? "/admin" : session.role === "PROJECT_OWNER" ? "/dono-projeto" : "/investidor",
+  };
 }
 
 // ==================== INVESTOR DASHBOARD ====================
+
+// Investidores não veem quem comprou a mercadoria: dado comercial restrito ao admin.
+function withoutBuyer<T extends { buyerName?: string | null }>(sale: T): Omit<T, "buyerName"> {
+  const { buyerName: _omit, ...rest } = sale;
+  return rest;
+}
 
 export async function getInvestorDashboardData(
   email: string, 
@@ -391,8 +406,14 @@ export async function getInvestorDashboardData(
     user: { id: user.id, name: user.name, email: user.email, approved: user.approved },
     patrimonio: { total: totalPatrimonio, rendimiento: totalRendimento, disponivel: Math.max(0, totalDisponivel - totalWithdrawn) },
     capitalPoints,
-    investments: user.investments,
-    recentSales,
+    investments: user.investments.map((inv) => ({
+      ...inv,
+      operation: {
+        ...inv.operation,
+        cycles: inv.operation.cycles.map((c) => ({ ...c, sales: c.sales.map(withoutBuyer) })),
+      },
+    })),
+    recentSales: recentSales.map(withoutBuyer),
     diversificacao,
     roiMedio,
     activeOperations,
@@ -413,23 +434,85 @@ export async function getInvestorStatement(email: string) {
 
   if (!user) return null;
 
-  let saldo = 0;
-  const entries = user.investments.map((inv) => {
-    saldo += inv.amount;
-    const returnVal = inv.netReturn ?? 0;
-    saldo += returnVal;
-    return {
-      id: inv.id,
-      date: inv.createdAt,
-      description: `Aporte - ${inv.operation.operationCode}`,
-      amount: inv.amount,
-      returnVal,
-      status: inv.status,
-      saldo,
-    };
+  // Data real do rendimento: fechamento do último ciclo concluído da operação.
+  const operationIds = [...new Set(user.investments.map((inv) => inv.operationId))];
+  const completedCycles = operationIds.length
+    ? await prisma.operationCycle.findMany({
+        where: { operationId: { in: operationIds }, status: "COMPLETED" },
+        select: { operationId: true, updatedAt: true },
+      })
+    : [];
+  const lastCycleClose = new Map<string, Date>();
+  for (const c of completedCycles) {
+    const prev = lastCycleClose.get(c.operationId);
+    if (!prev || c.updatedAt > prev) lastCycleClose.set(c.operationId, c.updatedAt);
+  }
+
+  const paidWithdrawals = await prisma.withdrawalRequest.findMany({
+    where: { userId: user.id, status: "PAID" },
+    orderBy: { updatedAt: "asc" },
   });
 
-  return { entries, saldoFinal: saldo };
+  type Lancamento = {
+    id: string;
+    date: Date;
+    description: string;
+    type: "APORTE" | "RETORNO" | "SAQUE";
+    amount: number; // positivo = entra na posição; negativo = sai
+    status: string;
+  };
+
+  const lancamentos: Lancamento[] = [];
+  for (const inv of user.investments) {
+    if (inv.status === "CANCELLED") continue;
+    const code = inv.operation.operationCode;
+    lancamentos.push({
+      id: `${inv.id}-aporte`,
+      date: inv.createdAt,
+      description: `Aporte de capital — ${code}`,
+      type: "APORTE",
+      amount: inv.amount,
+      status: inv.status,
+    });
+    const netReturn = inv.netReturn ?? 0;
+    if (netReturn > 0) {
+      lancamentos.push({
+        id: `${inv.id}-retorno`,
+        date: lastCycleClose.get(inv.operationId) ?? inv.updatedAt,
+        description: `Rendimento líquido recebido — ${code}`,
+        type: "RETORNO",
+        amount: netReturn,
+        status: "SETTLED",
+      });
+    }
+  }
+  for (const w of paidWithdrawals) {
+    lancamentos.push({
+      id: `${w.id}-saque`,
+      date: w.updatedAt,
+      description: `Saque via PIX — ${w.pixKey}`,
+      type: "SAQUE",
+      amount: -w.amount,
+      status: w.status,
+    });
+  }
+
+  // Saldo corrente = posição na plataforma (aportes + rendimentos − saques pagos)
+  lancamentos.sort((a, b) => a.date.getTime() - b.date.getTime());
+  let saldo = 0;
+  const comSaldo = lancamentos.map((l) => {
+    saldo += l.amount;
+    return { ...l, saldo };
+  });
+
+  const totalAportado = lancamentos.filter((l) => l.type === "APORTE").reduce((s, l) => s + l.amount, 0);
+  const totalRetornos = lancamentos.filter((l) => l.type === "RETORNO").reduce((s, l) => s + l.amount, 0);
+  const totalSacado = lancamentos.filter((l) => l.type === "SAQUE").reduce((s, l) => s - l.amount, 0);
+
+  return {
+    lancamentos: comSaldo.reverse(), // mais recente primeiro
+    totals: { totalAportado, totalRetornos, totalSacado, posicao: saldo },
+  };
 }
 
 export async function getInvestorProfile(email: string) {
@@ -562,10 +645,17 @@ export async function getOperationDetail(operationId: string) {
   const ownInvestments = operation.investments.filter((inv) => inv.userId === session.id);
   if (ownInvestments.length === 0) return null;
 
-  return { ...operation, investments: ownInvestments };
+  return {
+    ...operation,
+    cycles: operation.cycles.map((c) => ({ ...c, sales: c.sales.map(withoutBuyer) })),
+    investments: ownInvestments,
+  };
 }
 
 export async function getCycleSales(cycleId: string) {
+  // Server action exportada: sem esta checagem qualquer visitante podia listar vendas e compradores
+  const session = await getSession();
+  if (!session || session.role !== "ADMIN") return [];
   return prisma.cycleSale.findMany({
     where: { cycleId },
     orderBy: { saleDate: "desc" },
@@ -908,6 +998,23 @@ export async function updateOperationStatus(operationId: string, status: string)
     include: { project: { select: { name: true } } },
   });
 
+  // Documentação obrigatória de cada fase (Projetos → Documentação)
+  const required = requiredDocsFor(status);
+  if (before && required.length > 0) {
+    const ops = await prisma.fundingOperation.findMany({ where: { projectId: before.projectId }, select: { id: true } });
+    const present = await prisma.document.findMany({
+      where: {
+        category: { in: required.map((r) => r.key) },
+        OR: [{ projectId: before.projectId }, { operationId: { in: ops.map((o) => o.id) } }],
+      },
+      select: { category: true },
+    });
+    const missing = required.filter((r) => !present.some((p) => p.category === r.key));
+    if (missing.length > 0) {
+      return { error: `Falta anexar na documentação do projeto: ${missing.map((m) => m.label).join(", ")}.` };
+    }
+  }
+
   await prisma.fundingOperation.update({
     where: { id: operationId },
     data: { status },
@@ -993,7 +1100,7 @@ export async function getSystemConfig() {
     salesTaxRate: 0.08,
     opExRate: 0.15,
     siscomexFixed: 154.23,
-    cvmLimit: 20000,
+    cvmLimit: 0, // 0 = sem limite anual
     companyName: "APTRADE Importação S.A.",
     companyCnpj: null as string | null,
     supportEmail: null as string | null,
@@ -1107,7 +1214,7 @@ export async function resetSystemConfigToDefaults() {
       salesTaxRate: 0.08,
       opExRate: 0.15,
       siscomexFixed: 154.23,
-      cvmLimit: 20000,
+      cvmLimit: 0, // 0 = sem limite anual
       companyName: "APTRADE Importação S.A.",
       companyCnpj: null,
       supportEmail: null,
@@ -1190,7 +1297,7 @@ export async function getOpenOpportunities() {
   });
 
   const systemConfig = await getSystemConfig();
-  const cvmLimit = user?.isQualifiedInvestor ? Infinity : systemConfig.cvmLimit;
+  const cvmLimit = (user?.isQualifiedInvestor || !(systemConfig.cvmLimit > 0)) ? Infinity : systemConfig.cvmLimit;
   const usedLimit = investedThisYear._sum.amount ?? 0;
   const availableLimit = Math.max(0, cvmLimit - usedLimit);
 
@@ -1252,7 +1359,7 @@ export async function getOpportunityDetail(operationId: string) {
   });
 
   const systemConfig = await getSystemConfig();
-  const cvmLimit = user?.isQualifiedInvestor ? Infinity : systemConfig.cvmLimit;
+  const cvmLimit = (user?.isQualifiedInvestor || !(systemConfig.cvmLimit > 0)) ? Infinity : systemConfig.cvmLimit;
   const usedLimit = investedThisYear._sum.amount ?? 0;
   const availableLimit = Math.max(0, cvmLimit - usedLimit);
   const remainingCapacity = operation.totalAmount - operation.fundedAmount;
@@ -1313,9 +1420,11 @@ export const createInvestment = investorAction
       operationId: z.string().min(1),
       amount: z.number().positive("Valor deve ser positivo"),
       acceptRiskWarning: z.boolean().optional(),
+      // Decisão do investidor no aporte: reinvestir o rendimento a cada ciclo ou receber
+      autoReinvest: z.boolean().optional(),
     })
   )
-  .action(async ({ parsedInput: { operationId, amount, acceptRiskWarning }, ctx: { session } }) => {
+  .action(async ({ parsedInput: { operationId, amount, acceptRiskWarning, autoReinvest }, ctx: { session } }) => {
     const user = await prisma.user.findUnique({
       where: { id: session.id },
       select: { approved: true, isQualifiedInvestor: true, suitabilityResult: true },
@@ -1354,14 +1463,14 @@ export const createInvestment = investorAction
     });
 
     const systemConfig = await getSystemConfig();
-    const cvmLimit = user.isQualifiedInvestor ? Infinity : systemConfig.cvmLimit;
+    const cvmLimit = (user.isQualifiedInvestor || !(systemConfig.cvmLimit > 0)) ? Infinity : systemConfig.cvmLimit;
     const usedLimit = investedThisYear._sum.amount ?? 0;
     if (usedLimit + amount > cvmLimit) {
       return { error: `Limite CVM excedido. Disponível: R$ ${(cvmLimit - usedLimit).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}.` };
     }
 
     const investment = await prisma.investment.create({
-      data: { userId: session.id, operationId, amount, status: "PENDING" },
+      data: { userId: session.id, operationId, amount, status: "PENDING", autoReinvest: autoReinvest ?? false },
     });
 
     const pixData = await generatePixStatic(amount, investment.id);
@@ -1849,6 +1958,23 @@ export async function updateMyProfile(data: {
 
 // ==================== ADMIN - GESTÃO DE APORTES ====================
 
+// Aportes já confirmados/liquidados que ainda não receberam contrato
+export async function getInvestmentsWithoutContract() {
+  const session = await getSession();
+  if (!session || session.role !== "ADMIN") return { error: "Não autorizado." };
+
+  const investments = await prisma.investment.findMany({
+    where: { status: { in: ["CONFIRMED", "SETTLED"] }, contractUrl: null },
+    include: {
+      user: { select: { id: true, name: true, email: true, cpfCnpj: true, approved: true } },
+      operation: { include: { project: { select: { name: true, productCategory: true } } } },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  return { success: true, data: investments };
+}
+
 export async function getPendingInvestments() {
   const session = await getSession();
   if (!session || session.role !== "ADMIN") return { error: "Não autorizado." };
@@ -1870,10 +1996,18 @@ export const confirmInvestment = adminAction
   .action(async ({ parsedInput: { investmentId }, ctx: { session } }) => {
     const investment = await prisma.investment.findUnique({
       where: { id: investmentId },
-      include: { operation: { include: { project: true } } },
+      include: {
+        operation: { include: { project: true } },
+        user: { select: { approved: true, name: true } },
+      },
     });
     if (!investment) return { error: "Investimento não encontrado." };
     if (investment.status !== "PENDING") return { error: "Investimento não está pendente." };
+    if (!investment.user.approved) {
+      return {
+        error: `O KYC de ${investment.user.name} ainda não foi aprovado. Aprove os documentos do investidor antes de confirmar o aporte.`,
+      };
+    }
 
     const deadline = addBusinessDays(new Date(), 5);
 

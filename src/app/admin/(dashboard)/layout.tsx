@@ -1,4 +1,4 @@
-import { getSession } from "@/lib/auth";
+import { getSession, mustChangePasswordRedirect } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { Sidebar } from "@/components/Sidebar";
 import { Header } from "@/components/Header";
@@ -12,6 +12,9 @@ export default async function AdminLayout({
 }) {
   const session = await getSession();
   if (!session || session.role !== "ADMIN") redirect("/admin/login");
+  // Senha provisória: só libera a área depois da troca
+  const forceChange = await mustChangePasswordRedirect(session.id);
+  if (forceChange) redirect(forceChange);
 
   let usdRate = 5.65;
   let monthSales = 0;
@@ -48,15 +51,19 @@ export default async function AdminLayout({
   } catch {}
 
   return (
-    <div className="flex min-h-screen bg-gray-100 p-4 gap-4">
-      <Sidebar role="ADMIN" />
-      <div className="flex-1 flex flex-col bg-white rounded-[24px] border border-gray-200 shadow-sm overflow-hidden">
+    <div className="flex min-h-screen bg-gray-100 p-4 gap-4 print:block print:p-0 print:bg-white">
+      <div className="contents print:hidden">
+        <Sidebar role="ADMIN" />
+      </div>
+      <div className="flex-1 flex flex-col bg-white rounded-[24px] border border-gray-200 shadow-sm overflow-hidden print:overflow-visible print:rounded-none print:border-0 print:shadow-none">
+        <div className="contents print:hidden">
         <Header
           userName={session.name}
           role="ADMIN"
           indicators={{ usdRate, monthSales, stockValue, avgMargin }}
         />
-        <main className="flex-1 p-6 overflow-y-auto no-scrollbar">{children}</main>
+        </div>
+        <main className="flex-1 p-6 overflow-y-auto no-scrollbar print:p-0 print:overflow-visible">{children}</main>
       </div>
     </div>
   );

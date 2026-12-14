@@ -72,6 +72,7 @@ export function RegulatorySettingsForm({ initialConfig }: { initialConfig: { cvm
             )}
           />
           {errors.cvmLimit && <p className="mt-1 text-xs text-red-500 font-medium">{errors.cvmLimit.message}</p>}
+          <p className="mt-1.5 text-xs text-gray-500">Deixe <strong>R$ 0,00</strong> para não aplicar limite anual (padrão da Aptrade: sócios investidores sem teto).</p>
         </div>
       </div>
 

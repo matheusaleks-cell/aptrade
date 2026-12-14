@@ -179,3 +179,40 @@ export const adminRevokeUserSession = adminAction
     revalidatePath(`/admin/usuarios/${userId}`);
     return { success: true };
   });
+
+// Gera uma nova senha provisória (e o usuário, se a conta ainda não tiver um) e obriga a
+// troca no próximo acesso. Encerra as sessões abertas da conta. Vale para qualquer papel.
+export const adminGenerateTempPassword = adminAction
+  .inputSchema(z.object({ userId: z.string().min(1) }))
+  .action(async ({ parsedInput: { userId }, ctx: { session } }) => {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, name: true, role: true, username: true, companyName: true },
+    });
+    if (!user) return { error: "Usuário não encontrado." };
+
+    const { generateUniqueUsername, generateTempPassword } = await import("./credentials");
+    const { hashPassword } = await import("./auth");
+    const username = user.username ?? (await generateUniqueUsername(user.name));
+    const tempPassword = generateTempPassword();
+
+    await prisma.user.update({
+      where: { id: userId },
+      data: {
+        username,
+        password: await hashPassword(tempPassword),
+        mustChangePassword: true,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+      },
+    });
+    await prisma.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
+    await logAudit(session, "TEMP_PASSWORD_GENERATED", "User", userId, { username });
+
+    revalidatePath(`/admin/usuarios/${userId}`);
+    const roleLabel = user.role === "ADMIN" ? "Administrador" : user.role === "PROJECT_OWNER" ? "Tomador" : "Investidor";
+    return {
+      success: true,
+      data: { role: roleLabel, name: user.companyName || user.name, username, tempPassword },
+    };
+  });

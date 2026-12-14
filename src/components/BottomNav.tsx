@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Briefcase, FileText, User, ShieldCheck, Bell } from "lucide-react";
+import { LayoutDashboard, Briefcase, FileText, User, ShieldCheck, Bell, ShoppingCart } from "lucide-react";
 
 const investorItems = [
   { href: "/investidor", label: "Dashboard", icon: LayoutDashboard },
@@ -14,6 +14,7 @@ const investorItems = [
 const ownerItems = [
   { href: "/dono-projeto", label: "Dashboard", icon: LayoutDashboard },
   { href: "/dono-projeto/projetos", label: "Projetos", icon: Briefcase },
+  { href: "/dono-projeto/vendas", label: "Vendas", icon: ShoppingCart },
   { href: "/dono-projeto/extrato", label: "Extrato", icon: FileText },
   { href: "/dono-projeto/perfil", label: "Perfil", icon: User },
 ];

@@ -43,8 +43,13 @@ async function recomputeCycle(cycleId: string) {
   const cycle = await prisma.operationCycle.findUnique({
     where: { id: cycleId },
     include: {
-      sales: { include: { lot: { select: { totalCostNationalized: true, quantityItems: true } } } },
-      operation: { include: { project: { select: { profitSplitPct: true } } } },
+      sales: {
+        include: {
+          lot: { select: { totalCostNationalized: true, quantityItems: true } },
+          product: { select: { unitCost: true } },
+        },
+      },
+      operation: { include: { project: { select: { profitSplitPct: true, aptradeSharePct: true } } } },
     },
   });
   if (!cycle) return;
@@ -58,10 +63,11 @@ async function recomputeCycle(cycleId: string) {
   for (const sale of cycle.sales) {
     quantity += sale.quantity;
     grossRevenue += sale.totalValue;
+    // Custo unitário: do lote (custo nacionalizado ÷ itens) ou, sem lote, o custo cadastrado no produto
     const unitCost =
       sale.lot && sale.lot.quantityItems > 0
         ? sale.lot.totalCostNationalized / sale.lot.quantityItems
-        : 0;
+        : sale.product?.unitCost ?? 0;
     totalCost += unitCost * sale.quantity;
   }
 
@@ -69,13 +75,18 @@ async function recomputeCycle(cycleId: string) {
   const opExpenses = grossRevenue * config.opExRate;
   const netProfit = grossRevenue - salesTax - opExpenses - totalCost;
 
+  // Divisão em três partes: primeiro a Aptrade tira o % dela do lucro líquido;
+  // o restante é dividido entre investidor (split do projeto) e tomador (companyShare).
   const splitPct = cycle.operation.project.profitSplitPct;
-  const investorShare = netProfit > 0 ? netProfit * splitPct : 0;
-  const companyShare = netProfit > 0 ? netProfit - investorShare : 0;
+  const aptradePct = cycle.operation.project.aptradeSharePct ?? 0;
+  const aptradeShare = netProfit > 0 ? netProfit * aptradePct : 0;
+  const distributable = netProfit > 0 ? netProfit - aptradeShare : 0;
+  const investorShare = distributable * splitPct;
+  const companyShare = distributable - investorShare;
 
   await prisma.operationCycle.update({
     where: { id: cycleId },
-    data: { quantity, grossRevenue, totalCost, investorShare, companyShare },
+    data: { quantity, grossRevenue, totalCost, investorShare, companyShare, aptradeShare },
   });
 }
 
@@ -240,6 +251,7 @@ export async function getOperationCycles(operationId: string) {
         totalCost: c.totalCost,
         investorShare: c.investorShare,
         companyShare: c.companyShare,
+        aptradeShare: c.aptradeShare,
         status: c.status,
         sales: c.sales.map((s) => ({
           id: s.id,
@@ -382,3 +394,112 @@ export const closeCycle = adminAction
     revalidateCycleRoutes(cycle.operationId);
     return { success: true };
   });
+
+// ==================== TOMADOR - REGISTRO DE VENDAS ====================
+// O tomador (dono da loja) lança as vendas que faz; elas entram no ciclo aberto da
+// operação e recalculam a divisão entre investidor, tomador e Aptrade.
+
+const OWNER_SALE_CHANNELS = ["LOJA_FISICA", "MARKETPLACE", "SITE_REDES", "ATACADO"] as const;
+
+const ownerSaleSchema = z.object({
+  projectId: z.string().min(1),
+  productId: z.string().min(1, "Escolha o produto."),
+  quantity: z.number().int().positive("Quantidade deve ser maior que zero."),
+  unitPrice: z.number().positive("Informe o preço unitário."),
+  channel: z.enum(OWNER_SALE_CHANNELS),
+  saleDate: z.string().min(1),
+  buyerName: z.string().trim().max(120).optional(),
+});
+
+export async function ownerRegisterSale(input: z.infer<typeof ownerSaleSchema>) {
+  const session = await getSession();
+  if (!session || session.role !== "PROJECT_OWNER") return { error: "Não autorizado." };
+  const parsed = ownerSaleSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+  const d = parsed.data;
+
+  const project = await prisma.fundingProject.findUnique({
+    where: { id: d.projectId },
+    select: { ownerId: true, name: true },
+  });
+  if (!project || project.ownerId !== session.id) return { error: "Projeto não encontrado." };
+
+  const product = await prisma.projectProduct.findUnique({
+    where: { id: d.productId },
+    include: { sales: { select: { quantity: true } } },
+  });
+  if (!product || product.projectId !== d.projectId) return { error: "Produto não encontrado neste projeto." };
+  const stock = product.quantityImported - product.sales.reduce((n, s) => n + s.quantity, 0);
+  if (d.quantity > stock) return { error: `Estoque insuficiente: restam ${stock} unidade(s) de ${product.name}.` };
+
+  const saleDate = new Date(`${d.saleDate}T12:00:00`);
+  if (isNaN(saleDate.getTime()) || saleDate.getTime() > Date.now() + 86_400_000) {
+    return { error: "Data da venda inválida." };
+  }
+
+  // Operação em vendas do projeto (a mais recente que já não está em captação/encerrada)
+  const operation = await prisma.fundingOperation.findFirst({
+    where: { projectId: d.projectId, status: { in: ["IN_PROGRESS", "SOLD"] } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true },
+  });
+  if (!operation) {
+    return { error: "As vendas são liberadas quando a mercadoria da operação estiver disponível (fase de importação/vendas)." };
+  }
+
+  let cycle = await prisma.operationCycle.findFirst({
+    where: { operationId: operation.id, status: "PENDING" },
+    orderBy: { cycleNumber: "desc" },
+  });
+  if (!cycle) {
+    const last = await prisma.operationCycle.findFirst({ where: { operationId: operation.id }, orderBy: { cycleNumber: "desc" } });
+    cycle = await prisma.operationCycle.create({
+      data: { operationId: operation.id, cycleNumber: (last?.cycleNumber ?? 0) + 1, status: "PENDING" },
+    });
+  }
+
+  const sale = await prisma.cycleSale.create({
+    data: {
+      cycleId: cycle.id,
+      productId: product.id,
+      channel: d.channel,
+      registeredById: session.id,
+      buyerName: d.buyerName || "Venda direta",
+      quantity: d.quantity,
+      unitPrice: d.unitPrice,
+      totalValue: d.quantity * d.unitPrice,
+      saleDate,
+    },
+  });
+
+  await recomputeCycle(cycle.id);
+  await logAudit(session, "OWNER_SALE_REGISTERED", "CycleSale", sale.id, {
+    projectId: d.projectId,
+    product: product.name,
+    quantity: d.quantity,
+    channel: d.channel,
+  });
+  revalidateCycleRoutes(operation.id);
+  revalidatePath(`/admin/projetos/${d.projectId}`);
+  return { success: true };
+}
+
+/** O tomador pode desfazer uma venda que ele mesmo lançou, enquanto o ciclo não foi fechado. */
+export async function ownerDeleteSale(saleId: string) {
+  const session = await getSession();
+  if (!session || session.role !== "PROJECT_OWNER") return { error: "Não autorizado." };
+  const sale = await prisma.cycleSale.findUnique({
+    where: { id: saleId },
+    include: { cycle: { select: { id: true, status: true, operationId: true, operation: { select: { project: { select: { id: true, ownerId: true } } } } } } },
+  });
+  if (!sale || sale.cycle.operation.project.ownerId !== session.id || sale.registeredById !== session.id) {
+    return { error: "Venda não encontrada." };
+  }
+  if (sale.cycle.status === "COMPLETED") return { error: "O ciclo desta venda já foi fechado; peça o ajuste à Aptrade." };
+
+  await prisma.cycleSale.delete({ where: { id: saleId } });
+  await recomputeCycle(sale.cycle.id);
+  await logAudit(session, "OWNER_SALE_DELETED", "CycleSale", saleId, { projectId: sale.cycle.operation.project.id });
+  revalidateCycleRoutes(sale.cycle.operationId);
+  return { success: true };
+}

@@ -24,26 +24,14 @@ export async function getInvestorStatementPdf() {
   const statement = await getInvestorStatement(session.email);
   if (!statement) return { error: "Extrato não encontrado." };
 
-  // Mesmo desmembramento aporte/retorno usado em StatementContainer.tsx
-  const sorted = [...statement.entries].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  const transactions: { date: string; description: string; type: string; amount: number }[] = [];
-  for (const entry of sorted) {
-    transactions.push({
-      date: new Date(entry.date).toLocaleDateString("pt-BR"),
-      description: `Aporte de Capital — ${entry.description.replace("Aporte - ", "")}`,
-      type: "Aporte",
-      amount: -entry.amount,
-    });
-    if (entry.returnVal > 0) {
-      transactions.push({
-        date: new Date(entry.date).toLocaleDateString("pt-BR"),
-        description: `Rendimento Líquido Recebido — ${entry.description.replace("Aporte - ", "")}`,
-        type: "Rendimento",
-        amount: entry.returnVal,
-      });
-    }
-  }
-  transactions.reverse();
+  // Mesmos lançamentos (datas reais e sinais) exibidos em /investidor/extrato
+  const TYPE_LABEL = { APORTE: "Aporte", RETORNO: "Rendimento", SAQUE: "Saque" } as const;
+  const transactions = statement.lancamentos.map((l) => ({
+    date: new Date(l.date).toLocaleDateString("pt-BR"),
+    description: l.description,
+    type: TYPE_LABEL[l.type],
+    amount: l.amount,
+  }));
 
   const buffer = await generateExtratoPdfBuffer({
     userName: session.name,

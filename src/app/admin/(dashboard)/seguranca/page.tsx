@@ -22,7 +22,7 @@ export default async function AdminSegurancaPage() {
         <div>
           <h1 className="text-xl font-bold text-gray-900">Segurança da Conta</h1>
           <p className="text-sm text-gray-500">
-            A autenticação de duas etapas é obrigatória para contas de administrador.
+            Recomendamos fortemente ativar a autenticação de duas etapas em todas as contas de administrador.
           </p>
         </div>
       </div>

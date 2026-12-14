@@ -13,6 +13,10 @@ const nextConfig: NextConfig = {
     root: import.meta.dirname,
   },
   serverExternalPackages: ["better-sqlite3"],
+  // Anexos da documentação (invoices, DI, contratos) chegam em base64 via server action
+  experimental: {
+    serverActions: { bodySizeLimit: "20mb" },
+  },
 };
 
 export default withSentryConfig(withSerwist(nextConfig), {

@@ -49,6 +49,7 @@ const investorLinks = [
 const ownerLinks = [
   { href: "/dono-projeto", label: "Dashboard", icon: LayoutDashboard },
   { href: "/dono-projeto/projetos", label: "Meus Projetos", icon: FolderOpen },
+  { href: "/dono-projeto/vendas", label: "Vendas", icon: ShoppingCart },
   { href: "/dono-projeto/simulador", label: "Simulador", icon: Calculator },
   { href: "/dono-projeto/extrato", label: "Extrato", icon: FileText },
   { href: "/dono-projeto/saques", label: "Saques", icon: DollarSign },
@@ -100,6 +101,7 @@ const adminNav: NavItem[] = [
       { type: "link", href: "/admin/projetos", label: "Projetos", icon: FolderOpen },
       { type: "link", href: "/admin/operacoes", label: "Operações", icon: Ship },
       { type: "link", href: "/admin/simulador", label: "Simulador", icon: Calculator },
+      { type: "link", href: "/admin/simulacoes", label: "Simulações", icon: FolderOpen },
       { type: "link", href: "/admin/mercado", label: "Radar de Mercado", icon: TrendingUp },
     ],
   },
@@ -113,15 +115,7 @@ const adminNav: NavItem[] = [
       { type: "link", href: "/admin/usuarios", label: "Usuários", icon: Contact },
       { type: "link", href: "/admin/investidores", label: "Investidores", icon: Users },
       { type: "link", href: "/admin/tomadores", label: "Tomadores", icon: Handshake },
-      {
-        type: "submenu",
-        label: "CRM",
-        icon: UserPlus,
-        children: [
-          { href: "/admin/crm/funil", label: "Funil de Leads" },
-          { href: "/admin/crm/clientes", label: "Clientes" },
-        ],
-      },
+      { type: "link", href: "/admin/crm/funil", label: "Leads (CRM)", icon: UserPlus },
     ],
   },
 
@@ -133,7 +127,6 @@ const adminNav: NavItem[] = [
     items: [
       { type: "link", href: "/admin/importacao/lotes", label: "Lotes de Importação", icon: Package },
       { type: "link", href: "/admin/fornecedores", label: "Fornecedores", icon: Factory },
-      { type: "link", href: "/admin/vendas", label: "Vendas", icon: ShoppingCart },
     ],
   },
 
@@ -157,6 +150,7 @@ const adminNav: NavItem[] = [
     items: [
       { type: "link", href: "/admin/relatorios", label: "Relatórios", icon: FileBarChart },
       { type: "link", href: "/admin/configuracoes", label: "Configurações", icon: Settings },
+      { type: "link", href: "/admin/seguranca", label: "Segurança (2FA)", icon: ShieldCheck },
     ],
   },
 ];

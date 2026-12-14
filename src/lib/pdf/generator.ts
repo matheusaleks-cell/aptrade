@@ -4,6 +4,7 @@ import { ExtratoPDF } from "./ExtratoPDF";
 import { InformeRendimentosPDF } from "./InformeRendimentosPDF";
 import { PropostaSimulacaoPDF } from "./PropostaSimulacaoPDF";
 import { ContratoPDF } from "./ContratoPDF";
+import { ContratoModeloPDF } from "./ContratoModeloPDF";
 
 // Cada template (*PDF) renderiza um <Document> como raiz, mas o tipo de retorno da
 // função React nao e conhecido estaticamente pelo `renderToBuffer` (que so aceita
@@ -27,4 +28,8 @@ export async function generateSimulacaoPdfBuffer(props: React.ComponentProps<typ
 
 export async function generateContratoPdfBuffer(props: React.ComponentProps<typeof ContratoPDF>): Promise<Buffer> {
   return (await renderToBuffer(asDocumentElement(React.createElement(ContratoPDF, props)))) as Buffer;
+}
+
+export async function generateContratoModeloPdfBuffer(props: React.ComponentProps<typeof ContratoModeloPDF>): Promise<Buffer> {
+  return (await renderToBuffer(asDocumentElement(React.createElement(ContratoModeloPDF, props)))) as Buffer;
 }

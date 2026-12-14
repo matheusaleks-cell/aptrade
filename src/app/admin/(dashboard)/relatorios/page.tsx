@@ -13,10 +13,66 @@ import {
 import { toast } from "sonner";
 import { FileBarChart, Download, Package, DollarSign, Ship, TrendingUp, RefreshCw, Clock, AlertTriangle } from "lucide-react";
 import { ReportDataTable } from "./ReportDataTable";
+import { statusLabel } from "@/components/StatusBadge";
+
+// Rótulos em português das colunas devolvidas pelos relatórios
+const COLUMN_LABELS: Record<string, string> = {
+  amount: "Valor", batchCode: "Lote", cambioContratado: "Câmbio contratado", cambioEstimado: "Câmbio estimado",
+  carryover: "Reinvestimento", category: "Categoria", city: "Cidade", companyShare: "Parte da empresa",
+  countryOrigin: "País de origem", cpfCnpj: "CPF/CNPJ", createdAt: "Criado em", customer: "Cliente",
+  cycle: "Ciclo", cycleCount: "Ciclos", cycleNumber: "Nº do ciclo", date: "Data", daysPending: "Dias pendente",
+  description: "Descrição", documents: "Documentos", email: "E-mail", exchangeRate: "Câmbio",
+  expectedArrivalDate: "Chegada prevista", fobValue: "Valor FOB", freight: "Frete", fundedAmount: "Captado",
+  grossRevenue: "Receita bruta", insurance: "Seguro", investor: "Investidor", investorCount: "Investidores",
+  investorShare: "Parte dos investidores", isActual: "Realizado", name: "Nome", netResult: "Resultado líquido",
+  netReturn: "Retorno líquido", operation: "Operação", operationCode: "Operação", orderNumber: "Pedido",
+  paymentMethod: "Pagamento", phone: "Telefone", productCategory: "NCM", products: "Produtos",
+  profitSplitPct: "Split do investidor", project: "Projeto", projectName: "Projeto", purchaseDate: "Data da compra",
+  quantity: "Quantidade", quantityItems: "Itens", seller: "Vendedor", sellingPrice: "Preço de venda",
+  state: "UF", status: "Status", supplier: "Fornecedor", totalAmount: "Meta", totalCost: "Custo total",
+  totalCostNationalized: "Custo nacionalizado", totalValue: "Valor total", type: "Tipo", value: "Valor",
+  fundingPct: "% captado", totalRevenue: "Receita total", totalInvested: "Total investido",
+  investorName: "Investidor", investorEmail: "E-mail do investidor", customerName: "Cliente", supplierName: "Fornecedor", buyerName: "Comprador",
+};
+const MONEY_KEYS = new Set([
+  "amount", "carryover", "companyShare", "fundedAmount", "grossRevenue", "investorShare", "netResult",
+  "netReturn", "sellingPrice", "totalAmount", "totalCost", "totalCostNationalized", "totalValue", "value",
+  "totalRevenue", "totalInvested",
+]);
+const DATE_KEYS = new Set(["createdAt", "date", "purchaseDate", "expectedArrivalDate"]);
+
+function humanizeKey(key: string) {
+  if (COLUMN_LABELS[key]) return COLUMN_LABELS[key];
+  const spaced = key.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+// Remove IDs internos, traduz cabeçalhos/status e formata valores e datas
+function toReadableRows(rows: Record<string, unknown>[]): Record<string, unknown>[] {
+  return rows.map((row) => {
+    const out: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(row)) {
+      if (key === "id" || /Id$/.test(key)) continue;
+      let v: unknown = val;
+      if (key === "status" && typeof val === "string") v = statusLabel(val);
+      else if (typeof val === "boolean") v = val ? "Sim" : "Não";
+      else if (MONEY_KEYS.has(key) && typeof val === "number")
+        v = val.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+      else if (key === "fundingPct" && typeof val === "number") v = `${val.toFixed(0)}%`;
+      else if (key === "profitSplitPct" && typeof val === "number") v = `${(val <= 1 ? val * 100 : val).toFixed(0)}%`;
+      else if (DATE_KEYS.has(key) && val) {
+        const d = new Date(val as string);
+        if (!isNaN(d.getTime())) v = d.toLocaleDateString("pt-BR");
+      }
+      out[humanizeKey(key)] = v;
+    }
+    return out;
+  });
+}
 
 const reports = [
   { key: "inventory", title: "Posição de Estoque", desc: "Operações com ciclos e custos de importação", icon: Package, fetcher: getInventoryReport },
-  { key: "financial", title: "DRE / Financeiro", desc: "Pedidos de venda com informações de clientes", icon: DollarSign, fetcher: getFinancialReport },
+  { key: "financial", title: "Pedidos de Venda", desc: "Pedidos de venda com informações de clientes", icon: DollarSign, fetcher: getFinancialReport },
   { key: "lots", title: "Rastreabilidade por Lote", desc: "Lotes de importação com documentos e operações", icon: Ship, fetcher: getLotTraceabilityReport },
   { key: "performance", title: "Performance por Operação", desc: "Captação, ciclos e receita por operação", icon: TrendingUp, fetcher: getOperationPerformanceReport },
   { key: "reinvestment", title: "Projeção de Reinvestimento", desc: "Projetos com ciclos mostrando divisão de lucros", icon: RefreshCw, fetcher: getReinvestmentProjectionReport },
@@ -54,7 +110,7 @@ export default function RelatoriosPage() {
     const res = await report.fetcher();
     setLoading(false);
     if ("error" in res) { toast.error(res.error as string); return; }
-    const items = (res as { data: Record<string, unknown>[] }).data || [];
+    const items = toReadableRows((res as { data: Record<string, unknown>[] }).data || []);
     setData(items);
     if (items.length === 0) toast.info("Nenhum dado encontrado para este relatório.");
   }

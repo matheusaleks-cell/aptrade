@@ -8,6 +8,7 @@ import type { SimulatorInputs, BatchProjection } from "./calculations";
 import { z } from "zod";
 import { authAction } from "./safe-action";
 import { createUserWithInvite } from "./actions-invite";
+import { DEFAULT_PRODUCT_CATEGORIES, mergeOptions } from "./catalogs";
 import { createWithUniqueCode } from "./unique-code";
 
 // ==================== ADMIN - SIMULATION MANAGEMENT ====================
@@ -40,13 +41,26 @@ export async function getUserOptions() {
 }
 
 interface NewPersonInput {
-  name: string;
+  name: string; // PF: nome completo; PJ: nome do responsável pelo acesso
   email: string;
   phone?: string;
   cpfCnpj?: string;
+  personType?: "PF" | "PJ";
+  companyName?: string;
+  tradeName?: string;
+  stateRegistration?: string;
+  cep?: string;
+  street?: string;
+  addressNumber?: string;
+  complement?: string;
+  neighborhood?: string;
+  city?: string;
+  state?: string;
 }
 
 export async function saveSimulation(data: {
+  /** Quando informado, edita a simulação existente (só enquanto não foi aprovada/reprovada). */
+  id?: string;
   name: string;
   leadId?: string;
   investorId?: string;
@@ -59,11 +73,22 @@ export async function saveSimulation(data: {
   riskNotes?: string;
   expectedMonths?: number;
   minInvestment?: number;
+  productCategory?: string;
+  ncm?: string;
+  originCountry?: string;
 }) {
   const session = await getSession();
   if (!session || session.role !== "ADMIN") return { error: "Nao autorizado." };
 
   if (!data.name) return { error: "Nome da simulacao e obrigatorio." };
+
+  if (data.id) {
+    const current = await prisma.simulation.findUnique({ where: { id: data.id }, select: { status: true } });
+    if (!current) return { error: "Simulação não encontrada." };
+    if (current.status !== "ENVIADA") {
+      return { error: "Esta simulação já foi aprovada ou reprovada e não pode mais ser editada." };
+    }
+  }
 
   // Cadastro inline: cria investidor/tomador na hora (se o admin optou por "cadastrar novo"
   // em vez de selecionar alguém já existente) e já envia o link de acesso ao portal.
@@ -79,11 +104,15 @@ export async function saveSimulation(data: {
     if (exists) return { error: `Tomador: Já existe um usuário cadastrado com o e-mail ${data.ownerNew.email}.` };
   }
 
+  // Credenciais geradas para quem foi cadastrado agora (mostradas uma única vez ao admin)
+  const credentials: { role: string; name: string; username: string; tempPassword: string }[] = [];
+
   let investorId = data.investorId || null;
   if (!investorId && data.investorNew) {
     const created = await createUserWithInvite({ role: "INVESTOR", ...data.investorNew });
     if ("error" in created) return { error: `Investidor: ${created.error}` };
     investorId = created.userId;
+    credentials.push({ role: "Investidor", name: data.investorNew.name, username: created.username, tempPassword: created.tempPassword });
   }
 
   let ownerId = data.ownerId || null;
@@ -91,13 +120,19 @@ export async function saveSimulation(data: {
     const created = await createUserWithInvite({ role: "PROJECT_OWNER", ...data.ownerNew });
     if ("error" in created) return { error: `Tomador: ${created.error}` };
     ownerId = created.userId;
+    credentials.push({ role: "Tomador", name: data.ownerNew.companyName || data.ownerNew.name, username: created.username, tempPassword: created.tempPassword });
   }
 
-  const simulation = await prisma.simulation.create({
-    data: {
+  const simulationData = {
       name: data.name,
       leadId: data.leadId || null,
-      inputsJson: JSON.stringify(data.inputs),
+      // A categoria do produto viaja junto dos parâmetros (sem coluna nova no banco)
+      inputsJson: JSON.stringify({
+        ...data.inputs,
+        productCategory: data.productCategory?.trim() || undefined,
+        ncm: data.ncm?.trim() || undefined,
+        originCountry: data.originCountry?.trim() || undefined,
+      }),
       resultsJson: JSON.stringify(data.results),
       description: data.description || null,
       riskNotes: data.riskNotes || null,
@@ -108,11 +143,14 @@ export async function saveSimulation(data: {
       investorStatus: investorId ? "ENVIADA" : null,
       ownerId,
       ownerStatus: ownerId ? "ENVIADA" : null,
-    },
-  });
+  };
+  // Editar reinicia a decisão das partes: elas precisam avaliar a versão nova
+  const simulation = data.id
+    ? await prisma.simulation.update({ where: { id: data.id }, data: simulationData })
+    : await prisma.simulation.create({ data: simulationData });
 
   revalidatePath("/admin/simulador");
-  return { success: true, data: { id: simulation.id } };
+  return { success: true, data: { id: simulation.id, credentials } };
 }
 
 export async function getSimulations() {
@@ -131,7 +169,7 @@ export async function getSimulations() {
     include: {
       lead: { select: { id: true, name: true } },
       investor: { select: { id: true, name: true, role: true } },
-      owner: { select: { id: true, name: true, role: true } },
+      owner: { select: { id: true, name: true, role: true, companyName: true, tradeName: true } },
       project: { select: { id: true, name: true } },
     },
   });
@@ -242,7 +280,7 @@ export const updateSimulationStatus = authAction
   }
 
   // ACEITA (todos os lados presentes aceitaram): converte a simulacao num projeto ativo.
-  const inputs = JSON.parse(simulation.inputsJson) as SimulatorInputs;
+  const inputs = JSON.parse(simulation.inputsJson) as SimulatorInputs & { productCategory?: string; ncm?: string; originCountry?: string };
 
   // A transacao inteira e retentada (nao so o codigo) porque o $transaction interativo
   // ja garante rollback atomico de tudo (incluindo o FundingProject) se a criacao da
@@ -256,7 +294,13 @@ export const updateSimulationStatus = authAction
         name: simulation.name,
         description: simulation.description,
         riskNotes: simulation.riskNotes,
-        productCategory: "Importacao",
+        // Mesma categoria usada no Radar de Mercado (mapeamento Mercado Livre)
+        productCategory: inputs.productCategory || "Importacao",
+        ncm: inputs.ncm || null,
+        originCountry: inputs.originCountry || null,
+        // Divisão definida na simulação: split do investidor e parte da Aptrade
+        profitSplitPct: inputs.investorSplitPct ?? 0.5,
+        aptradeSharePct: inputs.aptradeSharePct ?? 0,
         status: "ACTIVE",
         ownerId: simulation.ownerId,
         // Mesmo que o tomador ja tenha sido aprovado em outro projeto, este
@@ -271,7 +315,8 @@ export const updateSimulationStatus = authAction
       data: {
         operationCode,
         projectId: proj.id,
-        totalAmount: inputs.initialCapital,
+        // Meta de captação = o que vem de investidores (o capital próprio do tomador não é captado)
+        totalAmount: (inputs.investorCapital ?? 0) > 0 ? inputs.investorCapital! : inputs.initialCapital,
         fundedAmount: simulation.investorId ? investorAmount : 0,
         minInvestment: simulation.minInvestment ?? 1000,
         expectedMonths: simulation.expectedMonths ?? 6,
@@ -283,6 +328,21 @@ export const updateSimulationStatus = authAction
       where: { id },
       data: { ...updateData, status: "ACEITA", projectId: proj.id },
     });
+
+    // O produto simulado já entra no estoque do projeto (1º lote), para o tomador
+    // registrar as vendas sem cadastro extra. Custo = nacionalizado por unidade.
+    const firstBatch = (JSON.parse(simulation.resultsJson) as BatchProjection[])[0];
+    if (firstBatch && firstBatch.maxUnits > 0) {
+      await tx.projectProduct.create({
+        data: {
+          projectId: proj.id,
+          name: simulation.name,
+          quantityImported: firstBatch.maxUnits,
+          unitCost: firstBatch.unitCostBRL,
+          suggestedPrice: inputs.salePricePerUnit,
+        },
+      });
+    }
 
     // Se houver um investidor atrelado, o aporte que ele simulou vira um aporte de
     // verdade, pendente de confirmacao do admin (mesmo fluxo dos aportes manuais).
@@ -328,3 +388,19 @@ export const updateSimulationStatus = authAction
   revalidatePath("/dono-projeto");
   return { success: true, data: { status: "ACEITA", projectId: project.id } };
   });
+
+
+// Categorias sugeridas no simulador: as mapeadas no Radar de Mercado + as já usadas em projetos
+export async function getProductCategoryOptions() {
+  const session = await getSession();
+  if (!session || session.role !== "ADMIN") return { error: "Não autorizado." };
+  const [mappings, projects] = await Promise.all([
+    prisma.productCategoryMapping.findMany({ select: { internalCategory: true } }),
+    prisma.fundingProject.findMany({ select: { productCategory: true }, distinct: ["productCategory"] }),
+  ]);
+  const all = new Set<string>([
+    ...mappings.map((m) => m.internalCategory),
+    ...projects.map((p) => p.productCategory).filter((c) => c && !/^[\d.\s]+$/.test(c) && c !== "Importacao"),
+  ]);
+  return { success: true, data: mergeOptions(DEFAULT_PRODUCT_CATEGORIES, [...all]) };
+}

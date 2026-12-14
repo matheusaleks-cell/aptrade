@@ -10,6 +10,7 @@ import bcrypt from "bcryptjs";
 import { getDownloadUrl, uploadBuffer, deleteObject } from "./storage";
 import { isValidCpfCnpj } from "./cpf-cnpj";
 import { computeInvestorStats } from "./user-stats";
+import { generateUniqueUsername } from "./credentials";
 
 // ==================== ADMIN - INVESTOR CRUD ====================
 
@@ -46,6 +47,7 @@ export const getInvestorsAdmin = adminAction
               netReturn: true,
               status: true,
               operationId: true,
+              operation: { select: { projectId: true } },
             },
           },
           _count: { select: { documents: true } },
@@ -60,7 +62,7 @@ export const getInvestorsAdmin = adminAction
         (sum, i) => sum + (i.netReturn ?? 0),
         0
       );
-      const projectIds = new Set(inv.investments.map((i) => i.operationId));
+      const projectIds = new Set(inv.investments.map((i) => i.operation.projectId));
       return {
         id: inv.id,
         name: inv.name,
@@ -216,6 +218,9 @@ export const createInvestor = adminAction
         data: {
           name: data.name,
           email: data.email,
+          // Senha definida pelo admin é provisória: troca obrigatória no 1º acesso
+          username: await generateUniqueUsername(data.name),
+          mustChangePassword: true,
           password: hashedPassword,
           role: "INVESTOR",
           cpfCnpj: data.cpfCnpj || null,

@@ -11,6 +11,7 @@ import { isValidCpfCnpj } from "./cpf-cnpj";
 import { logAudit } from "./audit";
 import { AUDIT } from "./audit-actions";
 import { TransactionMail } from "./email/templates";
+import { generateUniqueUsername, generateTempPassword } from "./credentials";
 
 const resend = new Resend(process.env.RESEND_API_KEY || "re_mock_api_key");
 const INVITE_TTL_DAYS = 7;
@@ -25,7 +26,18 @@ export async function createUserWithInvite(params: {
   email: string;
   phone?: string;
   cpfCnpj?: string;
-}): Promise<{ userId: string } | { error: string }> {
+  personType?: "PF" | "PJ";
+  companyName?: string;
+  tradeName?: string;
+  stateRegistration?: string;
+  cep?: string;
+  street?: string;
+  addressNumber?: string;
+  complement?: string;
+  neighborhood?: string;
+  city?: string;
+  state?: string;
+}): Promise<{ userId: string; username: string; tempPassword: string } | { error: string }> {
   const session = await getSession();
   if (!session || session.role !== "ADMIN") return { error: "Não autorizado." };
 
@@ -34,39 +46,47 @@ export async function createUserWithInvite(params: {
   if (!name) return { error: "Nome é obrigatório." };
   if (!email) return { error: "E-mail é obrigatório." };
   if (!isValidCpfCnpj(params.cpfCnpj)) return { error: "CPF/CNPJ inválido." };
+  if (params.personType === "PJ" && !params.companyName?.trim()) return { error: "Razão social é obrigatória para empresas." };
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) return { error: `Já existe um usuário cadastrado com o e-mail ${email}.` };
 
-  const randomPassword = crypto.randomBytes(32).toString("hex");
-  const hashedPassword = await hashPassword(randomPassword);
+  // Sem link por e-mail: gera usuário (nome.sobrenome) e senha provisória, que o admin
+  // repassa. No primeiro acesso a pessoa é obrigada a trocar a senha.
+  const username = await generateUniqueUsername(name);
+  const tempPassword = generateTempPassword();
+  const hashedPassword = await hashPassword(tempPassword);
 
   try {
     const user = await prisma.user.create({
       data: {
         name,
         email,
+        username,
+        mustChangePassword: true,
         password: hashedPassword,
         role: params.role,
         phone: params.phone || null,
         cpfCnpj: params.cpfCnpj || null,
+        personType: params.personType ?? "PF",
+        companyName: params.companyName?.trim() || null,
+        tradeName: params.tradeName?.trim() || null,
+        stateRegistration: params.stateRegistration?.trim() || null,
+        cep: params.cep || null,
+        street: params.street || null,
+        addressNumber: params.addressNumber || null,
+        complement: params.complement || null,
+        neighborhood: params.neighborhood || null,
+        city: params.city || null,
+        state: params.state || null,
         approved: false,
       },
     });
 
-    const token = crypto.randomBytes(32).toString("hex");
-    await prisma.accessInviteToken.create({
-      data: {
-        userId: user.id,
-        token,
-        expiresAt: new Date(Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000),
-      },
-    });
+    await logAudit(session, AUDIT.INVITE_CREATED, "User", user.id, { role: params.role, email: user.email, username });
 
-    await sendInviteEmail(user.email, user.name, token);
-    await logAudit(session, AUDIT.INVITE_CREATED, "User", user.id, { role: params.role, email: user.email });
-
-    return { userId: user.id };
+    // A senha provisória só existe aqui, em texto: é mostrada uma única vez ao admin.
+    return { userId: user.id, username, tempPassword };
   } catch (e: any) {
     if (e?.code === "P2002") return { error: "E-mail ou CPF/CNPJ já está em uso." };
     return { error: "Erro ao criar cadastro." };

@@ -74,6 +74,11 @@ const statusLabels: Record<string, string> = {
   PROOF_SUBMITTED: "Comprovante Enviado",
 };
 
+/** Rótulo em português de um status interno (ex.: "IN_PROGRESS" → "Em andamento"). */
+export function statusLabel(status: string): string {
+  return statusLabels[status] || status;
+}
+
 export function StatusBadge({ status }: { status: string }) {
   const color = statusColors[status] || "bg-gray-100 text-gray-500";
   const label = statusLabels[status] || status;

@@ -91,9 +91,11 @@ function OwnerProductCard({ p, idx }: { p: Product; idx: number }) {
         <p className="text-[10px] text-slate-300 line-clamp-2 leading-snug min-h-[26px]">{p.title}</p>
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold text-[#F5C400]">{formatPrice(p.price, p.currencyId)}</span>
-          <span className="text-[8px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded">
-            +{p.soldQuantity ?? 50} vend.
-          </span>
+          {p.soldQuantity != null && (
+            <span className="text-[8px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded">
+              +{p.soldQuantity} vend.
+            </span>
+          )}
         </div>
       </div>
     </a>

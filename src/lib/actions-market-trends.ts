@@ -34,7 +34,11 @@ export interface TrendKeyword {
 function parseTopTrends(payloadJson: string): TrendKeyword[] {
   try {
     const items = JSON.parse(payloadJson) as EnrichedTrendItem[];
-    return items.slice(0, MAX_KEYWORDS).map((i) => ({ keyword: i.keyword, products: i.products ?? [] }));
+    // Coletas antigas podiam conter anúncios gerados (id "MLB-ENRICHED-…"), não reais: descartados.
+    return items.slice(0, MAX_KEYWORDS).map((i) => ({
+      keyword: i.keyword,
+      products: (i.products ?? []).filter((p) => !String(p.id).startsWith("MLB-ENRICHED-")),
+    }));
   } catch {
     return [];
   }

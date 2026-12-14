@@ -2,10 +2,10 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Aptrade Funding — Área do Investidor",
+    name: "Aptrade",
     short_name: "Aptrade",
-    description: "Aptrade Funding - A plataforma inteligente de gestão de investimentos.",
-    start_url: "/investidor",
+    description: "Acompanhe seus projetos de importação com a Aptrade: vendas, números e documentos.",
+    start_url: "/inicio",
     display: "standalone",
     background_color: "#060813",
     theme_color: "#F5C400",

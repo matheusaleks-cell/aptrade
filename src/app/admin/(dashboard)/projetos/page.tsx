@@ -1,6 +1,5 @@
 import { getRecentProjects } from "@/lib/actions";
-import { ProjectForm } from "./ProjectForm";
-import { FolderOpen } from "lucide-react";
+import { FolderOpen, Plus } from "lucide-react";
 import Link from "next/link";
 
 export default async function ProjetosPage() {
@@ -16,9 +15,14 @@ export default async function ProjetosPage() {
             Gerencie seus projetos de investimento
           </p>
         </div>
+        <Link
+          href="/admin/projetos/novo"
+          className="inline-flex items-center gap-2 bg-emerald-600 text-white px-4 py-2.5 rounded-lg text-sm font-semibold hover:bg-emerald-700 transition-colors"
+        >
+          <Plus size={16} />
+          Novo projeto
+        </Link>
       </div>
-
-      <ProjectForm />
 
       <div className="bg-white rounded-xl border border-gray-200 p-6">
         <div className="flex items-center gap-2 mb-4">
@@ -34,6 +38,7 @@ export default async function ProjetosPage() {
               <thead>
                 <tr className="border-b border-gray-200">
                   <th className="text-left py-2 px-3 font-medium text-gray-500">Nome</th>
+                  <th className="text-left py-2 px-3 font-medium text-gray-500">NCM</th>
                   <th className="text-left py-2 px-3 font-medium text-gray-500">Categoria</th>
                   <th className="text-center py-2 px-3 font-medium text-gray-500">Max Ciclos</th>
                   <th className="text-center py-2 px-3 font-medium text-gray-500">Split</th>
@@ -50,7 +55,10 @@ export default async function ProjetosPage() {
                         {proj.name}
                       </Link>
                     </td>
-                    <td className="py-2 px-3 text-gray-600">{proj.productCategory}</td>
+                    <td className="py-2 px-3 font-mono text-xs text-gray-700">{proj.ncm || "—"}</td>
+                    <td className="py-2 px-3 text-gray-600">
+                      {proj.productCategory && proj.productCategory !== proj.ncm && proj.productCategory !== "Importacao" ? proj.productCategory : "—"}
+                    </td>
                     <td className="py-2 px-3 text-center">{proj.maxCycles}</td>
                     <td className="py-2 px-3 text-center">
                       {(proj.profitSplitPct * 100).toFixed(0)}%

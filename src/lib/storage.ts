@@ -18,7 +18,10 @@ const BUCKET = process.env.R2_BUCKET || "mock-bucket";
 // local (.local-storage, fora do controle de versao) e servidos pela rota
 // /api/mock-download. Isso mantem o fluxo de upload/download real e testavel em
 // desenvolvimento, sem exigir uma conta na Cloudflare.
-const isMockMode = () => !process.env.R2_ACCESS_KEY_ID && process.env.NODE_ENV !== "production";
+// STORAGE_LOCAL=1 força o armazenamento em disco (ex.: rodar `npm start` localmente sem R2).
+// Nunca definir em produção real: os arquivos ficariam no disco efêmero do servidor.
+const isMockMode = () =>
+  process.env.STORAGE_LOCAL === "1" || (!process.env.R2_ACCESS_KEY_ID && process.env.NODE_ENV !== "production");
 
 const LOCAL_STORAGE_ROOT = path.resolve(process.cwd(), ".local-storage");
 

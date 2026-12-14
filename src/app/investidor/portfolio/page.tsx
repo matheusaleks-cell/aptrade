@@ -4,6 +4,7 @@ import { getInvestorPortfolio } from "@/lib/actions";
 import { formatBRL } from "@/lib/calculations";
 import Link from "next/link";
 import { Briefcase, ChevronRight } from "lucide-react";
+import { statusLabel } from "@/components/StatusBadge";
 
 export default async function PortfolioPage() {
   const session = await getSession();
@@ -77,7 +78,7 @@ export default async function PortfolioPage() {
                         : "bg-gray-100 dark:bg-slate-850 text-gray-600 dark:text-slate-400"
                     }`}
                   >
-                    {item.project.status === "ACTIVE" ? "Ativo" : item.project.status}
+                    {statusLabel(item.project.status)}
                   </span>
                 </div>
 
@@ -120,7 +121,7 @@ export default async function PortfolioPage() {
                                 : "bg-gray-50 dark:bg-slate-800 text-gray-500 dark:text-slate-400"
                             }`}
                           >
-                            {op.status === "SETTLED" ? "Liquidada" : op.status === "IN_PROGRESS" ? "Em andamento" : op.status}
+                            {statusLabel(op.status)}
                           </span>
                         </div>
                         <ChevronRight
@@ -160,7 +161,7 @@ export default async function PortfolioPage() {
                             ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
                             : "bg-white/5 text-slate-400 border border-white/10"
                         }`}>
-                          {isSettled ? "Liquidada" : isProgress ? "Em andamento" : op.status}
+                          {statusLabel(op.status)}
                         </span>
                         <h4 className="text-slate-100 font-bold text-sm tracking-tight pt-2 truncate pr-12">{item.project.name}</h4>
                         <p className="text-[10px] text-slate-550">{op.operationCode}</p>
@@ -206,7 +207,7 @@ export default async function PortfolioPage() {
                             ? "bg-amber-500/10 text-amber-400"
                             : "bg-white/5 text-slate-400"
                         }`}>
-                          {op.status === "SETTLED" ? "Liquidada" : op.status === "IN_PROGRESS" ? "Em andamento" : op.status}
+                          {statusLabel(op.status)}
                         </span>
                         <ChevronRight size={14} className="text-slate-600" />
                       </div>

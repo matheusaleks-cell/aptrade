@@ -42,6 +42,7 @@ interface Cycle {
   totalCost: number;
   investorShare: number;
   companyShare: number;
+  aptradeShare?: number;
   status: string;
   sales: Sale[];
 }
@@ -229,7 +230,7 @@ export function CycleManager({ operationId }: { operationId: string }) {
                     )}
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs mb-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 text-xs mb-2">
                     <div>
                       <p className="text-gray-400">Qtd Vendida</p>
                       <p className="font-semibold text-gray-700">{cycle.quantity}</p>
@@ -247,8 +248,12 @@ export function CycleManager({ operationId }: { operationId: string }) {
                       <p className="font-semibold text-emerald-600">{formatBRL(cycle.investorShare)}</p>
                     </div>
                     <div>
-                      <p className="text-gray-400">Tomador/Empresa</p>
+                      <p className="text-gray-400">Tomador</p>
                       <p className="font-semibold text-blue-600">{formatBRL(cycle.companyShare)}</p>
+                    </div>
+                    <div>
+                      <p className="text-gray-400">Aptrade</p>
+                      <p className="font-semibold text-amber-600">{formatBRL(cycle.aptradeShare ?? 0)}</p>
                     </div>
                   </div>
 

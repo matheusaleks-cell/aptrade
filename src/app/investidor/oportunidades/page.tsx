@@ -44,7 +44,7 @@ export default async function OportunidadesPage() {
           <span className="text-xs font-bold text-gray-600 dark:text-slate-300">
             Limite disponível:{" "}
             <span className="text-[#F5C400]">
-              {isQualified ? "Ilimitado" : formatBRL(availableLimit)}
+              {isQualified || availableLimit === Infinity ? "Ilimitado" : formatBRL(availableLimit)}
             </span>
           </span>
         </div>
@@ -153,7 +153,7 @@ export default async function OportunidadesPage() {
                     href={`/investidor/oportunidades/${op.id}`}
                     className="flex items-center gap-1.5 text-xs font-bold text-[#F5C400] hover:text-white bg-[#F5C400]/10 hover:bg-[#F5C400] hover:text-black border border-[#F5C400]/20 hover:border-[#F5C400] px-4 py-2 rounded-xl transition-all active:scale-95"
                   >
-                    Investir <ArrowRight size={13} />
+                    {!isQualified && availableLimit !== Infinity && availableLimit < op.minInvestment ? "Ver detalhes" : "Investir"} <ArrowRight size={13} />
                   </Link>
                 </div>
               </div>

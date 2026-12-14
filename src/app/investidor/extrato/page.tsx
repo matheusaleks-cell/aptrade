@@ -12,8 +12,8 @@ export default async function ExtratoPage() {
 
   return (
     <StatementContainer 
-      entries={statement.entries} 
-      saldoFinal={statement.saldoFinal} 
+      lancamentos={statement.lancamentos}
+      totals={statement.totals} 
     />
   );
 }

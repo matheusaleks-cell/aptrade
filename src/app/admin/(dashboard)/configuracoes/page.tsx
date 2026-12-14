@@ -4,12 +4,14 @@ import { ConfiguracoesClient } from "./ConfiguracoesClient";
 import { getSystemConfig, getConfigHistory, getAuditLog } from "@/lib/actions";
 import { getCategoryMappings, getDistinctProductCategories } from "@/lib/actions-market-trends";
 import { prisma } from "@/lib/prisma";
+import { getContractTemplate } from "@/lib/actions-project-docs";
+import { DEFAULT_CONTRACT_TEMPLATE, CONTRACT_VARIABLES } from "@/lib/contract-template";
 
 export default async function ConfiguracoesPage() {
   const session = await getSession();
   if (!session || session.role !== "ADMIN") redirect("/admin/login");
 
-  const [config, historyRes, auditRes, adminUser, mappingsRes, categoriesRes] = await Promise.all([
+  const [config, historyRes, auditRes, adminUser, mappingsRes, categoriesRes, contractRes] = await Promise.all([
     getSystemConfig(),
     getConfigHistory(),
     getAuditLog(),
@@ -19,7 +21,14 @@ export default async function ConfiguracoesPage() {
     }),
     getCategoryMappings(),
     getDistinctProductCategories(),
+    getContractTemplate(),
   ]);
+  const contractTemplate = {
+    template: "data" in contractRes && contractRes.data ? contractRes.data.template : DEFAULT_CONTRACT_TEMPLATE,
+    isDefault: "data" in contractRes && contractRes.data ? contractRes.data.isDefault : true,
+    defaultTemplate: DEFAULT_CONTRACT_TEMPLATE,
+    variables: CONTRACT_VARIABLES,
+  };
   const history = "data" in historyRes && historyRes.data ? historyRes.data : [];
   const auditLog = "data" in auditRes && auditRes.data ? auditRes.data : [];
   const adminTotpEnabled = adminUser?.totpEnabled ?? false;
@@ -42,6 +51,7 @@ export default async function ConfiguracoesPage() {
         adminTotpEnabled={adminTotpEnabled}
         categoryMappings={categoryMappings}
         productCategories={productCategories}
+        contractTemplate={contractTemplate}
       />
     </div>
   );

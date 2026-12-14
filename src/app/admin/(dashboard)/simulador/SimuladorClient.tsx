@@ -1,17 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { projectFutureBatches, formatBRL } from "@/lib/calculations";
+import { projectFutureBatches, formatBRL, applyOrderTotals, importCostSheet, DEFAULT_CUSTOMS_EXPENSES } from "@/lib/calculations";
+import { CustomsExpensesEditor } from "@/components/CustomsExpensesEditor";
+import { SalesChannelsEditor } from "@/components/SalesChannelsEditor";
+import { channelMix } from "@/lib/calculations";
+import { ImportCostBreakdownCard } from "@/components/ImportCostBreakdownCard";
 import type { SimulatorInputs, BatchProjection } from "@/lib/calculations";
-import { saveSimulation, updateSimulationStatus } from "@/lib/actions-simulations";
+import { saveSimulation } from "@/lib/actions-simulations";
 import { getActionError } from "@/lib/safe-action-client";
 import { StatusBadge } from "@/components/StatusBadge";
 import { CurrencyInput } from "@/components/inputs/CurrencyInput";
 import { PercentInput } from "@/components/inputs/PercentInput";
-import { Calculator, Play, TrendingUp, Save, CheckCircle2, XCircle, FolderOpen, FileText, RefreshCw } from "lucide-react";
+import { Calculator, Play, TrendingUp, Save, CheckCircle2, XCircle, FolderOpen, FileText, RefreshCw, ArrowLeft, ArrowRight, Lightbulb, Check } from "lucide-react";
 import { InfoTooltip } from "@/components/InfoTooltip";
+import { RecipientPicker, emptyNewPerson, newPersonMissing, toNewPersonPayload, type NewPersonInput } from "./RecipientPicker";
+import { CredentialsDialog, type GeneratedCredential } from "@/components/CredentialsDialog";
+import Link from "next/link";
+import { SelectOrCreate } from "@/components/inputs/SelectOrCreate";
+import { NcmField } from "../projetos/novo/NcmField";
+import { ORIGIN_COUNTRIES } from "@/lib/catalogs";
 import {
   AreaChart,
   Area,
@@ -41,6 +51,13 @@ function buildDefaultInputs(systemConfig?: SystemConfig): SimulatorInputs {
     fobUnitUSD: 15,
     freightUnitUSD: 3,
     insuranceUnitUSD: 0.5,
+    orderQuantity: 1000,
+    freightTotalUSD: 3000,
+    insuranceTotalUSD: 500,
+    ipiRate: 0,
+    icmsPresumedCreditPct: 0,
+    aptradeFeePct: 0.033,
+    customsExpenses: DEFAULT_CUSTOMS_EXPENSES.map((e) => ({ ...e })),
     exchangeRate: 5.5,
     salePricePerUnit: 250,
     iiRate: systemConfig?.iiRate ?? 0.16,
@@ -53,37 +70,67 @@ function buildDefaultInputs(systemConfig?: SystemConfig): SimulatorInputs {
     salesTaxRate: systemConfig?.salesTaxRate ?? 0.08,
     opExRate: systemConfig?.opExRate ?? 0.15,
     investorSplitPct: 0.5,
+    aptradeSharePct: (systemConfig as { aptradeSharePct?: number } | undefined)?.aptradeSharePct ?? 0.1,
     numBatches: 7,
   };
 }
 
 // Migra simulacoes salvas antes da divisao de capital (so tinham initialCapital).
-function normalizeInputs(inputs: SimulatorInputs): SimulatorInputs {
-  if (inputs.investorCapital != null && inputs.ownerCapital != null) return inputs;
-  return { ...inputs, investorCapital: inputs.initialCapital ?? 0, ownerCapital: 0 };
+function normalizeInputs(raw: SimulatorInputs, firstBatchUnits?: number): SimulatorInputs {
+  let inputs = raw;
+  if (inputs.investorCapital == null || inputs.ownerCapital == null) {
+    inputs = { ...inputs, investorCapital: inputs.initialCapital ?? 0, ownerCapital: 0 };
+  }
+  if (!inputs.orderQuantity) {
+    const q = Math.max(1, firstBatchUnits ?? 1);
+    inputs = {
+      ...inputs,
+      orderQuantity: q,
+      freightTotalUSD: inputs.freightUnitUSD * q,
+      insuranceTotalUSD: inputs.insuranceUnitUSD * q,
+    };
+  } else if (inputs.fobTotalUSD && !inputs.customsExpenses) {
+    // versão intermediária (FOB total): volta para FOB unitário
+    inputs = { ...inputs, fobUnitUSD: inputs.fobTotalUSD / inputs.orderQuantity };
+  }
+  if (!inputs.customsExpenses) {
+    inputs = {
+      ...inputs,
+      ipiRate: inputs.ipiRate ?? 0,
+      icmsPresumedCreditPct: inputs.icmsPresumedCreditPct ?? 0,
+      aptradeFeePct: inputs.aptradeFeePct ?? 0,
+      customsExpenses: [
+        { group: "Impostos federais/estaduais", label: "Taxa SISCOMEX", value: inputs.siscomexFixed },
+        { group: "Outras", label: "Custo operacional", value: inputs.custoOpFixed },
+      ],
+    };
+  }
+  return inputs;
 }
 
 type FieldKind = "currency-brl" | "currency-usd" | "percent-fraction" | "number";
-type FieldDef = { key: keyof SimulatorInputs; label: string; step?: string; kind: FieldKind; help: string };
+type NumericKey = { [K in keyof SimulatorInputs]-?: NonNullable<SimulatorInputs[K]> extends number ? K : never }[keyof SimulatorInputs];
+type FieldDef = { key: NumericKey; label: string; step?: string; kind: FieldKind; help: string };
 
 // 1. O ponto de partida do projeto e o PRODUTO: custo de origem, frete, seguro
 // e a carga tributaria de nacionalizacao. So depois disso faz sentido falar em capital.
 const productFields: FieldDef[] = [
-  { key: "fobUnitUSD", label: "FOB Unitario (USD)", kind: "currency-usd", help: "Valor FOB (Free On Board) por unidade, em dólares — o preço do produto na origem (fábrica/porto de embarque), antes de frete e seguro." },
-  { key: "freightUnitUSD", label: "Frete Unitario (USD)", kind: "currency-usd", help: "Custo do frete internacional por unidade, em dólares, para trazer o produto até o Brasil." },
-  { key: "insuranceUnitUSD", label: "Seguro Unitario (USD)", kind: "currency-usd", help: "Custo do seguro internacional por unidade, em dólares, que cobre a carga durante o transporte." },
-  { key: "iiRate", label: "Aliquota II", kind: "percent-fraction", help: "Imposto de Importação — alíquota federal aplicada sobre o valor aduaneiro (FOB + frete + seguro) na nacionalização do produto." },
-  { key: "pisRate", label: "Aliquota PIS", kind: "percent-fraction", help: "PIS aduaneiro — contribuição federal aplicada sobre o valor aduaneiro na importação." },
-  { key: "cofinsRate", label: "Aliquota COFINS", kind: "percent-fraction", help: "COFINS aduaneiro — contribuição federal aplicada sobre o valor aduaneiro na importação." },
-  { key: "icmsFactor", label: "Fator ICMS", step: "0.01", kind: "number", help: "Fator de gross-up do ICMS (geralmente 1 - alíquota do ICMS). Usado para embutir o ICMS no custo total, já que o imposto incide 'por dentro'." },
-  { key: "icmsRate", label: "Aliquota ICMS", kind: "percent-fraction", help: "Alíquota do ICMS aplicada na nacionalização do produto (varia por estado e tipo de produto)." },
-  { key: "siscomexFixed", label: "SISCOMEX Fixo (R$)", kind: "currency-brl", help: "Taxa fixa de utilização do SISCOMEX cobrada por Declaração de Importação (DI), em reais." },
-  { key: "custoOpFixed", label: "Custo Operacional Fixo (R$)", kind: "currency-brl", help: "Custos operacionais fixos do lote (armazenagem, despachante, transporte interno etc.), em reais, que não variam com a quantidade." },
+  { key: "orderQuantity", label: "Quantidade do pedido (unidades)", step: "1", kind: "number", help: "Quantas unidades vêm neste pedido. Os valores abaixo são o TOTAL do pedido; o custo por unidade é calculado automaticamente." },
+  { key: "fobUnitUSD", label: "Valor unitário FOB (USD)", kind: "currency-usd", help: "Preço FOB (Free On Board) de uma unidade, em dólares — o que se paga ao fornecedor na China. O FOB total é quantidade × valor unitário." },
+  { key: "freightTotalUSD", label: "Frete internacional total (USD)", kind: "currency-usd", help: "Frete internacional de todo o pedido (China → Brasil), em dólares." },
+  { key: "insuranceTotalUSD", label: "Seguro internacional total (USD)", kind: "currency-usd", help: "Seguro de toda a carga durante o transporte internacional, em dólares." },
+  { key: "iiRate", label: "Alíquota II", kind: "percent-fraction", help: "Imposto de Importação — alíquota federal aplicada sobre o valor aduaneiro (FOB + frete + seguro) na nacionalização do produto." },
+  { key: "ipiRate", label: "Alíquota IPI", kind: "percent-fraction", help: "IPI na importação (sobre CIF + II) e destacado na nota de saída (sobre a base do ICMS)." },
+  { key: "pisRate", label: "Alíquota PIS", kind: "percent-fraction", help: "PIS aduaneiro — contribuição federal aplicada sobre o valor aduaneiro na importação." },
+  { key: "cofinsRate", label: "Alíquota COFINS", kind: "percent-fraction", help: "COFINS aduaneiro — contribuição federal aplicada sobre o valor aduaneiro na importação." },
+  { key: "icmsRate", label: "Alíquota ICMS", kind: "percent-fraction", help: "Alíquota do ICMS aplicada na nacionalização do produto (varia por estado e tipo de produto)." },
+  { key: "icmsPresumedCreditPct", label: "Crédito presumido ICMS", kind: "percent-fraction", help: "Benefício fiscal do estado (ex.: TTD em SC), calculado sobre a base do ICMS e abatido do desembolso. Use 0 se não houver." },
+  { key: "aptradeFeePct", label: "Honorários Aptrade", kind: "percent-fraction", help: "Honorários da Aptrade pela operação de importação, sobre a base do ICMS. Somam-se à participação da Aptrade no lucro." },
 ];
 
 const exchangeRateField: FieldDef = {
   key: "exchangeRate",
-  label: "Taxa de Cambio (BRL/USD)",
+  label: "Câmbio (R$ por US$)",
   step: "0.01",
   kind: "number",
   help: "Cotação do dólar em reais usada para converter os custos em USD (FOB, frete, seguro) para BRL. Use o botão ao lado para puxar a cotação atual.",
@@ -98,14 +145,92 @@ const capitalFields: FieldDef[] = [
 
 // 3. Por fim, venda e escala do negócio.
 const salesFields: FieldDef[] = [
-  { key: "salePricePerUnit", label: "Preco de Venda Unitario (R$)", kind: "currency-brl", help: "Preço de venda de cada unidade no mercado nacional, já nacionalizada." },
+  { key: "salePricePerUnit", label: "Preço de venda unitário (R$)", kind: "currency-brl", help: "Preço de venda de cada unidade no mercado nacional, já nacionalizada." },
   { key: "salesTaxRate", label: "Imposto s/ Vendas", kind: "percent-fraction", help: "Alíquota de impostos sobre a receita de vendas (ex: Simples Nacional, ICMS de venda)." },
   { key: "opExRate", label: "OpEx Rate", kind: "percent-fraction", help: "Percentual da receita bruta gasto com despesas operacionais de venda (comissões, logística de distribuição, marketing etc.)." },
-  { key: "investorSplitPct", label: "Split de Lucro do Investidor", kind: "percent-fraction", help: "Percentual do lucro líquido de cada lote que fica com o investidor — o restante fica com o tomador/empresa." },
-  { key: "numBatches", label: "Numero de Lotes", step: "1", kind: "number", help: "Quantidade de lotes (ciclos de compra-e-venda) a projetar, reinvestindo o capital recuperado + o lucro do investidor a cada ciclo." },
+  { key: "aptradeSharePct", label: "Participação da Aptrade", kind: "percent-fraction", help: "Percentual do lucro líquido de cada lote que fica com a Aptrade. É descontado antes da divisão entre investidor e tomador." },
+  { key: "investorSplitPct", label: "Split de Lucro do Investidor", kind: "percent-fraction", help: "Do lucro que sobra após a parte da Aptrade, o percentual que fica com o investidor — o restante fica com o tomador." },
+  { key: "numBatches", label: "Número de lotes", step: "1", kind: "number", help: "Quantidade de lotes (ciclos de compra-e-venda) a projetar, reinvestindo o capital recuperado + o lucro do investidor a cada ciclo." },
 ];
 
 const inputFields: FieldDef[] = [...productFields, exchangeRateField, ...capitalFields, ...salesFields];
+
+const WIZARD_STEPS = [
+  {
+    title: "Partes do projeto",
+    guide:
+      "Diga quem participa — ou deixe em branco se for só uma simulação. O tomador é a empresa dona do produto; o investidor é quem financia. Selecione quem já tem cadastro ou cadastre na hora: para empresas, digite o CNPJ e clique em Buscar para puxar os dados da Receita Federal. Ao salvar, o sistema gera usuário e senha provisória para quem foi cadastrado agora.",
+  },
+  {
+    title: "Produto",
+    guide:
+      "Descreva o que será importado. O nome vira o nome do projeto quando a proposta for aceita; a categoria liga o projeto às tendências do Mercado Livre no Radar de Mercado; a descrição é o texto que o investidor lê na oportunidade.",
+  },
+  {
+    title: "Custos de importação",
+    guide:
+      "Monte o pedido como na planilha de simulação da Aptrade: quantidade, valor unitário FOB, frete e seguro internacionais (total, em dólar), as alíquotas e as despesas aduaneiras do processo. Abaixo aparece a composição: CIF, tributos, base do ICMS, notas de entrada e saída, desembolso total e custo unitário final. Use o botão ao lado do câmbio para buscar a cotação do dia.",
+  },
+  {
+    title: "Capital e venda",
+    guide:
+      "Defina quanto dinheiro entra no projeto (investidor e capital próprio do tomador) e como o produto será vendido no Brasil. O split é a parte do lucro que fica com o investidor. Ao avançar, o sistema projeta os lotes.",
+  },
+  {
+    title: "Resultado e envio",
+    guide:
+      "Confira a projeção lote a lote. Se algo não fizer sentido, volte e ajuste os valores. Defina prazo, aporte mínimo e riscos e salve. A simulação fica na lista abaixo, onde você pode editar, aprovar ou reprovar — ao aprovar, o projeto é criado e começa a fase de documentação.",
+  },
+];
+
+function WizardStepper({ step, onGo }: { step: number; onGo: (n: number) => void }) {
+  return (
+    <ol className="grid grid-cols-5 gap-2">
+      {WIZARD_STEPS.map((st, i) => {
+        const n = i + 1;
+        const done = n < step;
+        const current = n === step;
+        return (
+          <li key={st.title}>
+            <button
+              type="button"
+              onClick={() => onGo(n)}
+              disabled={!done}
+              className={`w-full text-left rounded-lg border px-3 py-2.5 transition-colors ${
+                current
+                  ? "border-emerald-500 bg-emerald-50"
+                  : done
+                  ? "border-gray-200 bg-white hover:bg-gray-50 cursor-pointer"
+                  : "border-gray-200 bg-gray-50/60 cursor-default"
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <span
+                  className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
+                    current ? "bg-emerald-600 text-white" : done ? "bg-emerald-100 text-emerald-700" : "bg-gray-200 text-gray-500"
+                  }`}
+                >
+                  {done ? <Check size={12} /> : n}
+                </span>
+                <span className={`text-xs font-semibold truncate ${current ? "text-emerald-800" : done ? "text-gray-700" : "text-gray-400"}`}>
+                  {st.title}
+                </span>
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function StepBadge({ n }: { n: number }) {
+  return (
+    <span className="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
+      {n}
+    </span>
+  );
+}
 
 function FieldInput({
   field,
@@ -131,14 +256,14 @@ function FieldInput({
       {field.kind === "currency-brl" || field.kind === "currency-usd" ? (
         <CurrencyInput
           currency={field.kind === "currency-usd" ? "USD" : "BRL"}
-          value={inputs[field.key]}
+          value={inputs[field.key] ?? 0}
           onChange={(v) => setInputs((prev) => ({ ...prev, [field.key]: v }))}
           className={inputClass}
         />
       ) : field.kind === "percent-fraction" ? (
         <PercentInput
           scale="fraction"
-          value={inputs[field.key]}
+          value={inputs[field.key] ?? 0}
           onChange={(v) => setInputs((prev) => ({ ...prev, [field.key]: v }))}
           className={inputClass}
         />
@@ -146,7 +271,7 @@ function FieldInput({
         <input
           type="number"
           step={field.step || "1"}
-          value={inputs[field.key]}
+          value={Number.isFinite(inputs[field.key]) ? Number((inputs[field.key] ?? 0).toFixed(6)) : inputs[field.key] ?? 0}
           onChange={(e) => handleChange(field.key, e.target.value)}
           className={inputClass}
         />
@@ -165,105 +290,6 @@ interface UserOption {
   name: string;
   role: string;
   email: string;
-}
-
-interface RecipientNewPerson {
-  name: string;
-  email: string;
-  phone: string;
-  cpfCnpj: string;
-}
-
-function RecipientPicker({
-  roleLabel,
-  options,
-  mode,
-  setMode,
-  selectedId,
-  setSelectedId,
-  newPerson,
-  setNewPerson,
-  inputClass,
-  labelClass,
-  disabled,
-}: {
-  roleLabel: string;
-  options: UserOption[];
-  mode: "existing" | "new";
-  setMode: (m: "existing" | "new") => void;
-  selectedId: string;
-  setSelectedId: (id: string) => void;
-  newPerson: RecipientNewPerson;
-  setNewPerson: React.Dispatch<React.SetStateAction<RecipientNewPerson>>;
-  inputClass: string;
-  labelClass: string;
-  disabled?: boolean;
-}) {
-  return (
-    <div className={`p-4 rounded-lg border border-gray-200 bg-gray-50/50 ${disabled ? "opacity-50 pointer-events-none" : ""}`}>
-      <div className="flex items-center justify-between mb-3">
-        <label className="text-xs font-semibold text-gray-700">{roleLabel}</label>
-        <div className="flex rounded-lg border border-gray-200 overflow-hidden text-[10px] font-bold uppercase tracking-wider">
-          <button
-            type="button"
-            onClick={() => setMode("existing")}
-            className={`px-2.5 py-1 transition-colors ${mode === "existing" ? "bg-gray-800 text-white" : "bg-white text-gray-500 hover:bg-gray-100"}`}
-          >
-            Selecionar
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("new")}
-            className={`px-2.5 py-1 transition-colors ${mode === "new" ? "bg-gray-800 text-white" : "bg-white text-gray-500 hover:bg-gray-100"}`}
-          >
-            Cadastrar novo
-          </button>
-        </div>
-      </div>
-
-      {mode === "existing" ? (
-        <select value={selectedId} onChange={(e) => setSelectedId(e.target.value)} className={inputClass}>
-          <option value="">Nenhum</option>
-          {options.map((u) => (
-            <option key={u.id} value={u.id}>{u.name} ({u.email})</option>
-          ))}
-        </select>
-      ) : (
-        <div className="space-y-2">
-          <input
-            type="text"
-            placeholder="Nome completo"
-            value={newPerson.name}
-            onChange={(e) => setNewPerson((prev) => ({ ...prev, name: e.target.value }))}
-            className={inputClass}
-          />
-          <input
-            type="email"
-            placeholder="E-mail (recebe o link de acesso)"
-            value={newPerson.email}
-            onChange={(e) => setNewPerson((prev) => ({ ...prev, email: e.target.value }))}
-            className={inputClass}
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              type="text"
-              placeholder="Telefone"
-              value={newPerson.phone}
-              onChange={(e) => setNewPerson((prev) => ({ ...prev, phone: e.target.value }))}
-              className={inputClass}
-            />
-            <input
-              type="text"
-              placeholder="CPF/CNPJ"
-              value={newPerson.cpfCnpj}
-              onChange={(e) => setNewPerson((prev) => ({ ...prev, cpfCnpj: e.target.value }))}
-              className={inputClass}
-            />
-          </div>
-        </div>
-      )}
-    </div>
-  );
 }
 
 interface SavedSimulation {
@@ -285,25 +311,20 @@ interface SavedSimulation {
   createdAt: string | Date;
 }
 
-interface NewPersonInput {
-  name: string;
-  email: string;
-  phone: string;
-  cpfCnpj: string;
-}
-
-const emptyNewPerson: NewPersonInput = { name: "", email: "", phone: "", cpfCnpj: "" };
-
 export function SimuladorClient({
   leadOptions,
   savedSimulations,
   userOptions,
   systemConfig,
+  categoryOptions = [],
+  editSimulationId,
 }: {
   leadOptions: LeadOption[];
   savedSimulations: SavedSimulation[];
   userOptions: UserOption[];
   systemConfig?: SystemConfig;
+  categoryOptions?: string[];
+  editSimulationId?: string;
 }) {
   const router = useRouter();
   const [inputs, setInputs] = useState<SimulatorInputs>(() => buildDefaultInputs(systemConfig));
@@ -317,12 +338,17 @@ export function SimuladorClient({
   const [ownerId, setOwnerId] = useState("");
   const [ownerNew, setOwnerNew] = useState<NewPersonInput>(emptyNewPerson);
   const [description, setDescription] = useState("");
+  const [productCategory, setProductCategory] = useState("");
+  const [ncm, setNcm] = useState("");
+  const [originCountry, setOriginCountry] = useState("China");
   const [riskNotes, setRiskNotes] = useState("");
   const [expectedMonths, setExpectedMonths] = useState(6);
   const [minInvestment, setMinInvestment] = useState(1000);
   const [saving, setSaving] = useState(false);
-  const [decidingId, setDecidingId] = useState<string | null>(null);
   const [fetchingRate, setFetchingRate] = useState(false);
+  const [step, setStep] = useState(1);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [newCredentials, setNewCredentials] = useState<GeneratedCredential[]>([]);
 
   const totalCapital = inputs.investorCapital + inputs.ownerCapital;
   const investorOptions = userOptions.filter((u) => u.role === "INVESTOR");
@@ -333,7 +359,7 @@ export function SimuladorClient({
   }
 
   function handleSimulate() {
-    const computed = { ...inputs, initialCapital: totalCapital };
+    const computed = applyOrderTotals({ ...inputs, initialCapital: totalCapital });
     setInputs(computed);
     const projections = projectFutureBatches(computed);
     setResults(projections);
@@ -355,8 +381,32 @@ export function SimuladorClient({
     }
   }
 
+  const loadedEditRef = useRef(false);
+  useEffect(() => {
+    if (loadedEditRef.current || !editSimulationId) return;
+    loadedEditRef.current = true;
+    const sim = savedSimulations.find((x) => x.id === editSimulationId);
+    if (!sim) {
+      toast.error("Simulação não encontrada.");
+      return;
+    }
+    if (sim.status !== "ENVIADA") {
+      toast.error("Esta simulação já foi aprovada ou reprovada e não pode ser editada.");
+      router.replace(`/admin/simulacoes/${sim.id}`);
+      return;
+    }
+    handleLoadSimulation(sim);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editSimulationId]);
+
+  // Depois de salvar, vai para a página da simulação (após fechar o aviso de acessos, se houver)
+  const [savedId, setSavedId] = useState<string | null>(null);
+  useEffect(() => {
+    if (savedId && newCredentials.length === 0) router.push(`/admin/simulacoes/${savedId}`);
+  }, [savedId, newCredentials, router]);
+
   function handleLoadSimulation(sim: SavedSimulation) {
-    setInputs(normalizeInputs(sim.inputs));
+    setInputs(normalizeInputs(sim.inputs, sim.results?.[0]?.maxUnits));
     setResults(sim.results);
     setSimulationName(sim.name);
     setLeadId(sim.lead?.id ?? "");
@@ -367,10 +417,16 @@ export function SimuladorClient({
     setOwnerId(sim.owner?.id ?? "");
     setOwnerNew(emptyNewPerson);
     setDescription(sim.description ?? "");
+    setProductCategory((sim.inputs as { productCategory?: string }).productCategory ?? "");
+    setNcm((sim.inputs as { ncm?: string }).ncm ?? "");
+    setOriginCountry((sim.inputs as { originCountry?: string }).originCountry ?? "China");
     setRiskNotes(sim.riskNotes ?? "");
     setExpectedMonths(sim.expectedMonths ?? 6);
     setMinInvestment(sim.minInvestment ?? 1000);
-    toast.success(`Simulação "${sim.name}" carregada no formulário.`);
+    const editable = sim.status === "ENVIADA";
+    setEditingId(editable ? sim.id : null);
+    setStep(editable ? 1 : 5);
+    toast.success(editable ? `Editando "${sim.name}".` : `"${sim.name}" aberta para consulta (já foi ${sim.status === "ACEITA" ? "aprovada" : "reprovada"}).`);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -484,46 +540,84 @@ export function SimuladorClient({
     printWindow.document.close();
   }
 
+  function validateParties(): string | null {
+    if (leadId) return null;
+    if (ownerMode === "new") {
+      const m = newPersonMissing(ownerNew, "Tomador");
+      if (m) return m;
+    }
+    if (investorMode === "new") {
+      const m = newPersonMissing(investorNew, "Investidor");
+      if (m) return m;
+    }
+    return null;
+  }
+
+  function goNext() {
+    if (step === 1) {
+      const err = validateParties();
+      if (err) { toast.error(err); return; }
+    }
+    if (step === 2 && !simulationName.trim()) {
+      toast.error("Informe o nome do produto.");
+      return;
+    }
+    if (step === 4) {
+      if (totalCapital <= 0) { toast.error("Informe o capital do projeto."); return; }
+      handleSimulate();
+    }
+    setStep((n) => Math.min(5, n + 1));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function goBack() {
+    setStep((n) => Math.max(1, n - 1));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   async function handleSave() {
     if (!results) return;
     if (!simulationName.trim()) {
-      toast.error("Informe um nome para a simulacao.");
+      toast.error("Informe o nome do produto (etapa 2).");
       return;
     }
-    const investorNewValid = investorMode === "new" && investorNew.name.trim() && investorNew.email.trim();
-    const ownerNewValid = ownerMode === "new" && ownerNew.name.trim() && ownerNew.email.trim();
-    if (investorMode === "new" && !investorNewValid) {
-      toast.error("Preencha nome e e-mail do novo investidor, ou volte para 'selecionar existente'.");
+    const partiesError = validateParties();
+    if (partiesError) {
+      toast.error(partiesError);
+      setStep(1);
       return;
     }
-    if (ownerMode === "new" && !ownerNewValid) {
-      toast.error("Preencha nome e e-mail do novo tomador, ou volte para 'selecionar existente'.");
-      return;
-    }
+    const investorNewValid = investorMode === "new";
+    const ownerNewValid = ownerMode === "new";
     setSaving(true);
     const res = await saveSimulation({
+      id: editingId ?? undefined,
       name: simulationName.trim(),
       leadId: leadId || undefined,
       investorId: investorMode === "existing" ? investorId || undefined : undefined,
-      investorNew: investorNewValid ? investorNew : undefined,
+      investorNew: investorNewValid ? toNewPersonPayload(investorNew) : undefined,
       ownerId: ownerMode === "existing" ? ownerId || undefined : undefined,
-      ownerNew: ownerNewValid ? ownerNew : undefined,
-      inputs: { ...inputs, initialCapital: totalCapital },
+      ownerNew: ownerNewValid ? toNewPersonPayload(ownerNew) : undefined,
+      inputs: applyOrderTotals({ ...inputs, initialCapital: totalCapital }),
       results,
       description: description.trim() || undefined,
       riskNotes: riskNotes.trim() || undefined,
       expectedMonths,
       minInvestment,
+      productCategory: productCategory.trim() || undefined,
+      ncm: ncm || undefined,
+      originCountry: originCountry.trim() || undefined,
     });
     setSaving(false);
     if (res?.error) {
       toast.error(res.error);
     } else {
-      toast.success(
-        investorNewValid || ownerNewValid
-          ? "Simulação registrada! O(s) novo(s) cadastro(s) já recebeu(ram) o link de acesso por e-mail."
-          : "Simulacao registrada e associada com sucesso!"
-      );
+      toast.success(editingId ? "Simulação atualizada." : "Simulação salva.");
+      const saved = (res as { data?: { id?: string; credentials?: GeneratedCredential[] } }).data;
+      const creds = saved?.credentials ?? [];
+      if (creds.length) setNewCredentials(creds);
+      if (saved?.id) setSavedId(saved.id);
+      setEditingId(null);
       setSimulationName("");
       setLeadId("");
       setInvestorMode("existing");
@@ -533,32 +627,16 @@ export function SimuladorClient({
       setOwnerId("");
       setOwnerNew(emptyNewPerson);
       setDescription("");
+      setProductCategory("");
       setRiskNotes("");
       setExpectedMonths(6);
       setMinInvestment(1000);
+      setResults(null);
+      setStep(1);
       router.refresh();
     }
   }
 
-  async function handleDecision(id: string, status: "ACEITA" | "RECUSADA") {
-    setDecidingId(id);
-    const res = await updateSimulationStatus({ id, status });
-    setDecidingId(null);
-    const error = getActionError(res);
-    if (error) {
-      toast.error(error);
-    } else {
-      const waitingForOtherSide = res?.data?.data?.waitingForOtherSide;
-      if (status === "RECUSADA") {
-        toast.success("Simulacao marcada como recusada.");
-      } else if (waitingForOtherSide) {
-        toast.success("Lado registrado como aceito. Aguardando o aceite do outro lado para criar o projeto.");
-      } else {
-        toast.success("Simulacao aceita! Projeto criado.");
-      }
-      router.refresh();
-    }
-  }
 
   // Cumulative chart data
   const chartData = results
@@ -585,6 +663,7 @@ export function SimuladorClient({
         netProfit: results.reduce((s, r) => s + r.netProfit, 0),
         investorShare: results.reduce((s, r) => s + r.investorShare, 0),
         companyShare: results.reduce((s, r) => s + r.companyShare, 0),
+        aptradeShare: results.reduce((s, r) => s + (r.aptradeShare ?? 0), 0),
       }
     : null;
 
@@ -595,23 +674,170 @@ export function SimuladorClient({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Simulador de Escalamento de Lotes</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold text-gray-900">{editingId ? "Editar simulação" : "Nova simulação"}</h1>
+          <Link href="/admin/simulacoes" className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 hover:underline">
+            <FolderOpen size={15} />
+            Ver simulações salvas
+          </Link>
+        </div>
         <p className="text-sm text-gray-500 mt-1">
-          Projete o crescimento do capital ao longo de multiplos lotes de importacao
+          Projete o crescimento do capital ao longo de múltiplos lotes de importação
         </p>
       </div>
 
-      {/* Input Form */}
-      <div className="bg-white rounded-xl border border-gray-200 p-6">
-        <div className="flex items-center gap-2 mb-4">
-          <Calculator size={18} className="text-gray-500" />
-          <h3 className="text-sm font-semibold text-gray-700">Parametros da Simulacao</h3>
-        </div>
+      <CredentialsDialog credentials={newCredentials} onClose={() => setNewCredentials([])} />
 
-        <div className="space-y-6">
+      {editingId && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3">
+          <p className="text-sm text-blue-800">
+            Você está <strong>editando</strong> a simulação &quot;{simulationName}&quot;. Ao salvar, as partes precisam avaliar de novo.
+          </p>
+          <button
+            type="button"
+            onClick={() => router.push(editingId ? `/admin/simulacoes/${editingId}` : "/admin/simulacoes")}
+            className="shrink-0 text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
+          >
+            Cancelar edição
+          </button>
+        </div>
+      )}
+
+      <WizardStepper step={step} onGo={(n) => n < step && setStep(n)} />
+
+      <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4">
+        <Lightbulb size={18} className="text-amber-600 shrink-0 mt-0.5" />
+        <div>
+          <p className="text-sm font-semibold text-gray-900">
+            Passo {step} de {WIZARD_STEPS.length} — {WIZARD_STEPS[step - 1].title}
+          </p>
+          <p className="text-sm text-gray-600 mt-1 leading-relaxed">{WIZARD_STEPS[step - 1].guide}</p>
+        </div>
+      </div>
+
+      {step === 1 && (
+        <>
+      {/* 1. Partes do projeto */}
+      <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <RecipientPicker
+            roleLabel="Tomador (dono do projeto)"
+            options={ownerOptions}
+            mode={ownerMode}
+            setMode={setOwnerMode}
+            selectedId={ownerId}
+            setSelectedId={setOwnerId}
+            newPerson={ownerNew}
+            setNewPerson={setOwnerNew}
+            inputClass={inputClass}
+            labelClass={labelClass}
+            disabled={!!leadId}
+          />
+          <RecipientPicker
+            roleLabel="Investidor"
+            options={investorOptions}
+            mode={investorMode}
+            setMode={setInvestorMode}
+            selectedId={investorId}
+            setSelectedId={setInvestorId}
+            newPerson={investorNew}
+            setNewPerson={setInvestorNew}
+            inputClass={inputClass}
+            labelClass={labelClass}
+            disabled={!!leadId}
+          />
+        </div>
+        <div className="mt-4 max-w-md">
+          <label className={labelClass}>Ou vincular a um lead do CRM (sem conta no portal ainda)</label>
+          <select
+            value={leadId}
+            onChange={(e) => {
+              setLeadId(e.target.value);
+              if (e.target.value) {
+                setInvestorMode("existing"); setInvestorId(""); setInvestorNew(emptyNewPerson);
+                setOwnerMode("existing"); setOwnerId(""); setOwnerNew(emptyNewPerson);
+              }
+            }}
+            className={inputClass}
+          >
+            <option value="">Nenhum</option>
+            {leadOptions.map((lead) => (
+              <option key={lead.id} value={lead.id}>
+                {lead.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+        </>
+      )}
+
+      {step === 2 && (
+        <>
+      {/* 2. Produto */}
+      <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className={labelClass}>Nome do produto *</label>
+            <input
+              type="text"
+              value={simulationName}
+              onChange={(e) => setSimulationName(e.target.value)}
+              placeholder="Ex: Bomba de vácuo industrial VR12"
+              className={inputClass}
+            />
+            <p className="text-[11px] text-gray-400 mt-1">Vira o nome do projeto quando a proposta for aceita.</p>
+          </div>
+          <div>
+            <label className={labelClass}>Categoria</label>
+            <SelectOrCreate
+              options={categoryOptions}
+              value={productCategory}
+              onChange={setProductCategory}
+              placeholder="Selecione a categoria"
+              createLabel="+ Cadastrar nova categoria…"
+              newPlaceholder="Nome da nova categoria"
+              className={inputClass}
+            />
+            <p className="text-[11px] text-gray-400 mt-1">Categorias mapeadas no Radar de Mercado ligam o projeto às tendências do Mercado Livre.</p>
+          </div>
+          <div>
+            <label className={labelClass}>País de origem</label>
+            <SelectOrCreate
+              options={ORIGIN_COUNTRIES}
+              value={originCountry}
+              onChange={setOriginCountry}
+              placeholder="Selecione o país"
+              createLabel="+ Cadastrar outro país…"
+              newPlaceholder="Nome do país"
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <NcmField value={ncm} onChange={(code) => setNcm(code)} productName={simulationName} inputClass={inputClass} labelClass={labelClass} />
+          </div>
+        </div>
+        <div className="mt-4">
+          <label className={labelClass}>O que é o produto (o investidor vê este texto)</label>
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            rows={3}
+            placeholder="Descreva o produto, o fornecedor e por que essa oportunidade é atrativa agora."
+            className={inputClass}
+          />
+        </div>
+      </div>
+
+        </>
+      )}
+
+      {step === 3 && (
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
           <div>
             <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">
-              1. Produto e Custos de Importação
+              Pedido e tributos
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {productFields.map((field) => (
@@ -626,7 +852,7 @@ export function SimuladorClient({
                   <input
                     type="number"
                     step="0.01"
-                    value={inputs.exchangeRate}
+                    value={Number(inputs.exchangeRate.toFixed(4))}
                     onChange={(e) => handleChange("exchangeRate", e.target.value)}
                     className={inputClass}
                   />
@@ -644,9 +870,26 @@ export function SimuladorClient({
             </div>
           </div>
 
+          <div className="mt-6">
+            <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">Despesas aduaneiras do processo</h4>
+            <CustomsExpensesEditor
+              items={inputs.customsExpenses ?? []}
+              onChange={(items) => setInputs((prev) => ({ ...prev, customsExpenses: items }))}
+              inputClass={inputClass}
+            />
+          </div>
+          <div className="mt-6">
+            <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">Composição do custo do pedido</h4>
+            <ImportCostBreakdownCard b={importCostSheet(inputs)} rates={inputs} />
+          </div>
+        </div>
+      )}
+
+      {step === 4 && (
+        <div className="bg-white rounded-xl border border-gray-200 p-6 space-y-6">
           <div>
             <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">
-              2. Capital do Projeto — quem financia?
+              Capital do projeto — quem financia?
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
               {capitalFields.map((field) => (
@@ -659,80 +902,88 @@ export function SimuladorClient({
                 </div>
               </div>
             </div>
+            {(() => {
+              const needed = importCostSheet(inputs).totalBRL;
+              const ok = totalCapital >= needed;
+              return (
+                <p className={`mt-3 text-xs rounded-lg px-3 py-2 ${ok ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>
+                  Desembolso do pedido ({(inputs.orderQuantity ?? 0).toLocaleString("pt-BR")} un.): <strong>{formatBRL(needed)}</strong>.{" "}
+                  {ok
+                    ? "O capital cobre o pedido inteiro."
+                    : `Faltam ${formatBRL(needed - totalCapital)}: com esse capital o 1º lote compra só parte do pedido.`}
+                </p>
+              );
+            })()}
+          </div>
+
+          <div>
+            <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-1">
+              Canais de venda do tomador
+            </h4>
+            <p className="text-xs text-gray-500 mb-3">
+              Por onde o produto vai ser vendido, quanto das vendas sai por cada canal, o preço e a taxa do canal (ex.: comissão do marketplace). O preço médio vira o preço de venda da simulação.
+            </p>
+            <SalesChannelsEditor
+              inputs={inputs}
+              onChange={(channels) => setInputs((prev) => ({ ...prev, salesChannels: channels }))}
+              unitCost={importCostSheet(inputs).unitCostBRL}
+              inputClass={inputClass}
+            />
           </div>
 
           <div>
             <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">
-              3. Venda e Escala
+              Venda e escala
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {salesFields.map((field) => (
+              {salesFields.filter((f) => !(f.key === "salePricePerUnit" && channelMix(inputs).active)).map((field) => (
                 <FieldInput key={field.key} field={field} inputs={inputs} setInputs={setInputs} handleChange={handleChange} inputClass={inputClass} labelClass={labelClass} />
               ))}
             </div>
           </div>
         </div>
-        <div className="flex justify-end gap-3 mt-4">
-          {results && (
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="flex items-center gap-2 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-750 rounded-lg text-sm font-medium transition-colors"
-            >
-              <FileText size={14} />
-              Gerar PDF / Imprimir
-            </button>
-          )}
-          <button
-            onClick={handleSimulate}
-            className="flex items-center gap-2 px-6 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-medium hover:bg-emerald-700 transition-colors"
-          >
-            <Play size={14} />
-            Simular
-          </button>
-        </div>
-      </div>
+      )}
 
+      {step === 5 && (
+        <>
       {/* Results Table */}
       {results && results.length > 0 && (
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <div className="flex items-center gap-2 mb-4">
             <TrendingUp size={18} className="text-gray-500" />
-            <h3 className="text-sm font-semibold text-gray-700">Resultado da Simulacao</h3>
+            <h3 className="text-sm font-semibold text-gray-700">Resultado da simulação</h3>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm border-collapse">
+            <table className="w-full text-[11px] border-collapse whitespace-nowrap tabular-nums">
               <thead>
                 <tr className="border-b border-gray-250 bg-gray-50/50 text-[10px] font-bold text-gray-500 uppercase tracking-wider">
-                  <th className="text-left py-3 px-3">Lote#</th>
-                  <th className="text-right py-3 px-3">Capital</th>
-                  <th className="text-right py-3 px-3">Qtd Max</th>
-                  <th className="text-right py-3 px-3">Custo Import</th>
-                  <th className="text-right py-3 px-3">Receita Bruta</th>
-                  <th className="text-right py-3 px-3">Impostos</th>
-                  <th className="text-right py-3 px-3">OpEx</th>
-                  <th className="text-right py-3 px-3 bg-gray-50/60 text-gray-700 font-bold">Lucro Liq</th>
-                  <th className="text-right py-3 px-3 bg-emerald-50/30 text-emerald-700 font-bold">Investidor</th>
-                  <th className="text-right py-3 px-3 bg-blue-50/20 text-blue-700 font-bold">Empresa</th>
-                  <th className="text-right py-3 px-3 font-bold text-gray-700">ROI%</th>
+                  <th className="text-left py-3 px-1.5">Lote</th>
+                  <th className="text-right py-3 px-1.5">Unidades</th>
+                  <th className="text-right py-3 px-1.5">Custo importação</th>
+                  <th className="text-right py-3 px-1.5">Receita bruta</th>
+                  <th className="text-right py-3 px-1.5">Despesas</th>
+                  <th className="text-right py-3 px-1.5 bg-gray-50/60 text-gray-700 font-bold">Lucro líquido</th>
+                  <th className="text-right py-3 px-1.5 bg-emerald-50/30 text-emerald-700 font-bold">Investidor</th>
+                  <th className="text-right py-3 px-1.5 bg-blue-50/20 text-blue-700 font-bold">Tomador</th>
+                  <th className="text-right py-3 px-1.5 bg-amber-50/40 text-amber-700 font-bold">Aptrade</th>
+                  <th className="text-right py-3 px-1.5 font-bold text-gray-700">ROI</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {results.map((r) => (
                   <tr key={r.batch} className="hover:bg-gray-50/80 transition-colors">
-                    <td className="py-2.5 px-3 font-semibold text-gray-750">Lote {r.batch}</td>
-                    <td className="py-2.5 px-3 text-right text-gray-700">{formatBRL(r.capital)}</td>
-                    <td className="py-2.5 px-3 text-right text-gray-700">{r.maxUnits.toLocaleString("pt-BR")}</td>
-                    <td className="py-2.5 px-3 text-right text-gray-700">{formatBRL(r.totalImportCost)}</td>
-                    <td className="py-2.5 px-3 text-right text-gray-700">{formatBRL(r.grossRevenue)}</td>
-                    <td className="py-2.5 px-3 text-right text-red-500/90">{formatBRL(r.salesTax)}</td>
-                    <td className="py-2.5 px-3 text-right text-amber-600">{formatBRL(r.opExpenses)}</td>
-                    <td className="py-2.5 px-3 text-right font-semibold text-gray-800 bg-gray-50/30">{formatBRL(r.netProfit)}</td>
-                    <td className="py-2.5 px-3 text-right text-emerald-600 font-bold bg-emerald-50/10">{formatBRL(r.investorShare)}</td>
-                    <td className="py-2.5 px-3 text-right text-blue-600 font-semibold bg-blue-50/5">{formatBRL(r.companyShare)}</td>
-                    <td className="py-2.5 px-3 text-right">
+                    <td className="py-2.5 px-1.5 font-semibold text-gray-750">Lote {r.batch}</td>
+                    <td className="py-2.5 px-1.5 text-right text-gray-700">{r.maxUnits.toLocaleString("pt-BR")}</td>
+                    <td className="py-2.5 px-1.5 text-right text-gray-700">{formatBRL(r.totalImportCost)}</td>
+                    <td className="py-2.5 px-1.5 text-right text-gray-700">{formatBRL(r.grossRevenue)}</td>
+                    <td className="py-2.5 px-1.5 text-right text-red-500/90">{formatBRL(r.salesTax + r.opExpenses)}</td>
+                    <td className="py-2.5 px-1.5 text-right font-semibold text-gray-800 bg-gray-50/30">{formatBRL(r.netProfit)}</td>
+                    <td className="py-2.5 px-1.5 text-right text-emerald-600 font-bold bg-emerald-50/10">{formatBRL(r.investorShare)}</td>
+                    <td className="py-2.5 px-1.5 text-right text-blue-600 font-semibold bg-blue-50/5">{formatBRL(r.companyShare)}</td>
+                    <td className="py-2.5 px-1.5 text-right text-amber-700 font-semibold bg-amber-50/20">{formatBRL(r.aptradeShare ?? 0)}</td>
+                    <td className="py-2.5 px-1.5 text-right">
                       <span className="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-500/10 text-emerald-600 border border-emerald-500/10">
-                        {r.roi.toFixed(2)}%
+                        {(r.roi).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%
                       </span>
                     </td>
                   </tr>
@@ -740,21 +991,20 @@ export function SimuladorClient({
                 {/* Summary row */}
                 {totals && (
                   <tr className="border-t-2 border-b border-gray-300 bg-slate-100/95 font-bold text-gray-900 shadow-sm">
-                    <td className="py-3.5 px-3">
+                    <td className="py-3.5 px-1.5">
                       <span className="text-xs uppercase tracking-wider font-black text-slate-800">Total</span>
                     </td>
-                    <td className="py-3.5 px-3 text-right text-gray-500">-</td>
-                    <td className="py-3.5 px-3 text-right text-gray-850">{totals.maxUnits.toLocaleString("pt-BR")}</td>
-                    <td className="py-3.5 px-3 text-right text-gray-850">{formatBRL(totals.totalImportCost)}</td>
-                    <td className="py-3.5 px-3 text-right text-gray-850">{formatBRL(totals.grossRevenue)}</td>
-                    <td className="py-3.5 px-3 text-right text-red-600">{formatBRL(totals.salesTax)}</td>
-                    <td className="py-3.5 px-3 text-right text-amber-700">{formatBRL(totals.opExpenses)}</td>
-                    <td className="py-3.5 px-3 text-right font-black text-slate-950 bg-slate-200/50">{formatBRL(totals.netProfit)}</td>
-                    <td className="py-3.5 px-3 text-right text-emerald-700 font-black bg-emerald-100/60">{formatBRL(totals.investorShare)}</td>
-                    <td className="py-3.5 px-3 text-right text-blue-700 font-bold bg-blue-100/40">{formatBRL(totals.companyShare)}</td>
-                    <td className="py-3.5 px-3 text-right">
+                    <td className="py-3.5 px-1.5 text-right text-gray-850">{totals.maxUnits.toLocaleString("pt-BR")}</td>
+                    <td className="py-3.5 px-1.5 text-right text-gray-850">{formatBRL(totals.totalImportCost)}</td>
+                    <td className="py-3.5 px-1.5 text-right text-gray-850">{formatBRL(totals.grossRevenue)}</td>
+                    <td className="py-3.5 px-1.5 text-right text-red-600">{formatBRL(totals.salesTax + totals.opExpenses)}</td>
+                    <td className="py-3.5 px-1.5 text-right font-black text-slate-950 bg-slate-200/50">{formatBRL(totals.netProfit)}</td>
+                    <td className="py-3.5 px-1.5 text-right text-emerald-700 font-black bg-emerald-100/60">{formatBRL(totals.investorShare)}</td>
+                    <td className="py-3.5 px-1.5 text-right text-blue-700 font-bold bg-blue-100/40">{formatBRL(totals.companyShare)}</td>
+                    <td className="py-3.5 px-1.5 text-right text-amber-800 font-bold bg-amber-100/50">{formatBRL(totals.aptradeShare)}</td>
+                    <td className="py-3.5 px-1.5 text-right">
                       <span className="inline-block px-2 py-1 rounded text-xs font-black bg-emerald-600 text-white shadow-sm">
-                        {((totals.netProfit / results[0].capital) * 100).toFixed(2)}%
+                        {((totals.investorShare / (inputs.investorCapital || results[0].capital)) * 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%
                       </span>
                     </td>
                   </tr>
@@ -769,7 +1019,7 @@ export function SimuladorClient({
       {chartData.length > 0 && (
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <h3 className="text-sm font-semibold text-gray-700 mb-4">
-            Ganhos Acumulados do Investidor
+            Ganhos acumulados do investidor
           </h3>
           <ResponsiveContainer width="100%" height={300}>
             <AreaChart data={chartData} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
@@ -790,6 +1040,7 @@ export function SimuladorClient({
                 fill="#10b981"
                 fillOpacity={0.15}
                 strokeWidth={2}
+                isAnimationActive={false}
               />
             </AreaChart>
           </ResponsiveContainer>
@@ -799,42 +1050,8 @@ export function SimuladorClient({
       {/* Salvar e registrar aceite do cliente */}
       {results && results.length > 0 && (
         <div className="bg-white rounded-xl border border-gray-200 p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <Save size={18} className="text-gray-500" />
-            <h3 className="text-sm font-semibold text-gray-700">Registrar Simulacao para o Cliente</h3>
-          </div>
+          <h3 className="text-sm font-semibold text-gray-700 mb-4">Condições da oferta</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className={labelClass}>Nome da Simulacao</label>
-              <input
-                type="text"
-                value={simulationName}
-                onChange={(e) => setSimulationName(e.target.value)}
-                placeholder="Ex: Importacao Eletronicos - Cliente X"
-                className={inputClass}
-              />
-            </div>
-            <div>
-              <label className={labelClass}>Lead / CRM (opcional, sem conta no portal ainda)</label>
-              <select
-                value={leadId}
-                onChange={(e) => {
-                  setLeadId(e.target.value);
-                  if (e.target.value) {
-                    setInvestorMode("existing"); setInvestorId(""); setInvestorNew(emptyNewPerson);
-                    setOwnerMode("existing"); setOwnerId(""); setOwnerNew(emptyNewPerson);
-                  }
-                }}
-                className={inputClass}
-              >
-                <option value="">Nenhum</option>
-                {leadOptions.map((lead) => (
-                  <option key={lead.id} value={lead.id}>
-                    {lead.name}
-                  </option>
-                ))}
-              </select>
-            </div>
             <div>
               <label className={labelClass}>Prazo Estimado (meses)</label>
               <input
@@ -845,62 +1062,14 @@ export function SimuladorClient({
                 className={inputClass}
               />
             </div>
-          </div>
-
-          <p className="text-xs text-gray-400 mt-4 mb-2">
-            Destinatários da Proposta — a mesma simulação pode ser enviada para o Tomador <strong>e</strong> o Investidor
-            simultaneamente; o projeto só é criado quando os dois lados presentes aceitarem. Cadastre uma conta nova na
-            hora se a pessoa ainda não tem acesso ao portal — o link de acesso é enviado por e-mail automaticamente.
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <RecipientPicker
-              roleLabel="Tomador (dono do projeto)"
-              options={ownerOptions}
-              mode={ownerMode}
-              setMode={setOwnerMode}
-              selectedId={ownerId}
-              setSelectedId={setOwnerId}
-              newPerson={ownerNew}
-              setNewPerson={setOwnerNew}
-              inputClass={inputClass}
-              labelClass={labelClass}
-              disabled={!!leadId}
-            />
-            <RecipientPicker
-              roleLabel="Investidor"
-              options={investorOptions}
-              mode={investorMode}
-              setMode={setInvestorMode}
-              selectedId={investorId}
-              setSelectedId={setInvestorId}
-              newPerson={investorNew}
-              setNewPerson={setInvestorNew}
-              inputClass={inputClass}
-              labelClass={labelClass}
-              disabled={!!leadId}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
             <div>
-              <label className={labelClass}>Aporte Minimo</label>
+              <label className={labelClass}>Aporte Mínimo</label>
               <CurrencyInput value={minInvestment} onChange={setMinInvestment} className={inputClass} />
             </div>
           </div>
 
           <div className="mt-4">
-            <label className={labelClass}>Sobre a Oportunidade (o investidor ve este texto)</label>
-            <textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={3}
-              placeholder="Descreva o produto, o fornecedor, e por que essa oportunidade e atrativa agora."
-              className={inputClass}
-            />
-          </div>
-
-          <div className="mt-4">
-            <label className={labelClass}>Riscos Declarados (o investidor ve este texto)</label>
+            <label className={labelClass}>Riscos declarados (o investidor vê este texto)</label>
             <textarea
               value={riskNotes}
               onChange={(e) => setRiskNotes(e.target.value)}
@@ -917,100 +1086,50 @@ export function SimuladorClient({
                 className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50"
               >
                 <Save size={14} />
-                {saving ? "Salvando..." : "Salvar Simulacao"}
+                {saving ? "Salvando..." : editingId ? "Salvar e abrir proposta (PDF)" : "Salvar e gerar proposta (PDF)"}
               </button>
           </div>
         </div>
       )}
 
-      {/* Simulacoes Registradas */}
-      <div className="bg-white rounded-xl border border-gray-200 p-6">
-        <div className="flex items-center gap-2 mb-4">
-          <FolderOpen size={18} className="text-gray-500" />
-          <h3 className="text-sm font-semibold text-gray-700">Simulacoes Registradas</h3>
+        </>
+      )}
+
+      {/* Navegação do passo a passo */}
+      <div className="flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={goBack}
+          disabled={step === 1}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-gray-200 bg-white text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-0 disabled:pointer-events-none cursor-pointer"
+        >
+          <ArrowLeft size={14} />
+          Voltar
+        </button>
+        <div className="flex items-center gap-3">
+
+          {step < 5 && (
+            <button
+              type="button"
+              onClick={goNext}
+              className="inline-flex items-center gap-2 px-6 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 transition-colors cursor-pointer"
+            >
+              {step === 4 ? (
+                <>
+                  <Play size={14} />
+                  Simular e ver resultado
+                </>
+              ) : (
+                <>
+                  Avançar
+                  <ArrowRight size={14} />
+                </>
+              )}
+            </button>
+          )}
         </div>
-        {savedSimulations.length === 0 ? (
-          <p className="text-sm text-gray-400">Nenhuma simulacao registrada ainda.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-gray-200">
-                  <th className="text-left py-2 px-3 font-medium text-gray-500">Nome</th>
-                  <th className="text-left py-2 px-3 font-medium text-gray-500">Destinatário</th>
-                  <th className="text-center py-2 px-3 font-medium text-gray-500">Status</th>
-                  <th className="text-left py-2 px-3 font-medium text-gray-500">Projeto</th>
-                  <th className="text-right py-2 px-3 font-medium text-gray-500">Acoes</th>
-                </tr>
-              </thead>
-              <tbody>
-                {savedSimulations.map((sim) => (
-                  <tr key={sim.id} className="border-b border-gray-50 hover:bg-gray-50">
-                    <td className="py-2 px-3 font-medium text-gray-700">{sim.name}</td>
-                    <td className="py-2 px-3 text-gray-600">
-                      {sim.lead?.name ? (
-                        <span className="text-gray-600">CRM: {sim.lead.name}</span>
-                      ) : sim.owner?.name || sim.investor?.name ? (
-                        <div className="flex flex-col gap-0.5">
-                          {sim.owner?.name && (
-                            <span className="text-[#DF9A00] font-semibold">
-                              Tomador: {sim.owner.name}{" "}
-                              <span className="font-normal text-gray-400">({sim.ownerStatus === "ACEITA" ? "aceitou" : sim.ownerStatus === "RECUSADA" ? "recusou" : "pendente"})</span>
-                            </span>
-                          )}
-                          {sim.investor?.name && (
-                            <span className="text-emerald-600 font-semibold">
-                              Investidor: {sim.investor.name}{" "}
-                              <span className="font-normal text-gray-400">({sim.investorStatus === "ACEITA" ? "aceitou" : sim.investorStatus === "RECUSADA" ? "recusou" : "pendente"})</span>
-                            </span>
-                          )}
-                        </div>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className="py-2 px-3 text-center">
-                      <StatusBadge status={sim.status} />
-                    </td>
-                    <td className="py-2 px-3 text-gray-600">{sim.project?.name || "—"}</td>
-                    <td className="py-2 px-3 text-right">
-                      <div className="flex justify-end gap-2">
-                        <button
-                          onClick={() => handleLoadSimulation(sim)}
-                          className="flex items-center gap-1 px-3 py-1.5 bg-gray-100 text-gray-600 rounded-lg text-xs font-medium hover:bg-gray-200 transition-colors"
-                        >
-                          <FolderOpen size={12} />
-                          Carregar
-                        </button>
-                        {sim.status === "ENVIADA" && (
-                          <>
-                            <button
-                              onClick={() => handleDecision(sim.id, "ACEITA")}
-                              disabled={decidingId === sim.id}
-                              className="flex items-center gap-1 px-3 py-1.5 bg-emerald-50 text-emerald-600 rounded-lg text-xs font-medium hover:bg-emerald-100 transition-colors disabled:opacity-50"
-                            >
-                              <CheckCircle2 size={12} />
-                              Aceitar
-                            </button>
-                            <button
-                              onClick={() => handleDecision(sim.id, "RECUSADA")}
-                              disabled={decidingId === sim.id}
-                              className="flex items-center gap-1 px-3 py-1.5 bg-red-50 text-red-600 rounded-lg text-xs font-medium hover:bg-red-100 transition-colors disabled:opacity-50"
-                            >
-                              <XCircle size={12} />
-                              Recusar
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
       </div>
+
     </div>
   );
 }

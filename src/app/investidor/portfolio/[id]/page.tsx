@@ -10,7 +10,9 @@ import { CargoPipeline } from "@/components/CargoPipeline";
 import { CancellationButton } from "./CancellationButton";
 import { InvestmentSettings } from "./InvestmentSettings";
 import { ProjectTimeline } from "@/components/ProjectTimeline";
+import { statusLabel } from "@/components/StatusBadge";
 import { PaymentRequestsList } from "@/components/PaymentRequestsList";
+import { ProjectSalesPanel } from "@/components/ProjectSalesPanel";
 
 
 export default async function OperationDetailPage({
@@ -96,13 +98,7 @@ export default async function OperationDetailPage({
               : "bg-white/5 text-slate-400 border border-white/10"
           }`}
         >
-          {operation.status === "SETTLED"
-            ? "Liquidada"
-            : operation.status === "IN_PROGRESS"
-            ? "Em andamento"
-            : operation.status === "SOLD"
-            ? "Vendida"
-            : operation.status}
+          {statusLabel(operation.status)}
         </span>
       </div>
 
@@ -162,8 +158,7 @@ export default async function OperationDetailPage({
                       <table className="w-full text-xs">
                         <thead>
                           <tr className="border-b border-white/[0.03] text-slate-500">
-                            <th className="text-left py-2 font-medium">Comprador</th>
-                            <th className="text-right py-2 font-medium">Qtd</th>
+                            <th className="text-left py-2 font-medium">Qtd</th>
                             <th className="text-right py-2 font-medium">Unitário</th>
                             <th className="text-right py-2 font-medium">Total</th>
                             <th className="text-right py-2 font-medium">Data</th>
@@ -172,8 +167,7 @@ export default async function OperationDetailPage({
                         <tbody>
                           {cycle.sales.map((sale) => (
                             <tr key={sale.id} className="border-b border-white/[0.01] hover:bg-white/[0.005]">
-                              <td className="py-2 text-slate-300 font-semibold">{sale.buyerName}</td>
-                              <td className="text-right py-2 text-slate-350">{sale.quantity}</td>
+                              <td className="text-left py-2 text-slate-300 font-semibold">{sale.quantity}</td>
                               <td className="text-right py-2 text-slate-350">{formatBRL(sale.unitPrice)}</td>
                               <td className="text-right py-2 font-bold text-white">
                                 {formatBRL(sale.totalValue)}
@@ -196,6 +190,9 @@ export default async function OperationDetailPage({
 
       {/* Cobranças */}
       <PaymentRequestsList operationId={operation.id} />
+
+      {/* O que está vendendo e por onde (lançado pelo tomador) */}
+      <ProjectSalesPanel projectId={operation.project.id} />
 
       {/* Linha do Tempo do Projeto */}
       <div className="bg-white dark:glass-card-fintech rounded-[28px] border border-gray-200 dark:border-white/[0.03] p-6 shadow-2xl hover:border-[#F5C400]/20 transition-all duration-300 animate-fade-in-up delay-050">

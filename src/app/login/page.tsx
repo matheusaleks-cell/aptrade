@@ -178,18 +178,19 @@ export default function LoginPage() {
               <form id="login-form" onSubmit={handleSubmit} className="space-y-4">
                 <div>
                   <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2 pl-1">
-                    E-mail
+                    Usuário ou e-mail
                   </label>
                   <div className="relative">
                     <Mail size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" />
                     <input
                       name="email"
-                      type="email"
+                      type="text"
                       required
-                      autoComplete="email"
-                      inputMode="email"
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       className="w-full pl-11 pr-4 py-3.5 bg-white/[0.03] border border-white/[0.08] rounded-2xl text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-[#F5C400]/40 focus:ring-1 focus:ring-[#F5C400]/20 transition-all"
-                      placeholder="seu@email.com"
+                      placeholder="nome.sobrenome ou seu@email.com"
                     />
                   </div>
                 </div>

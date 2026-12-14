@@ -11,6 +11,10 @@ model User {
   id        String   @id @default(cuid())
   name      String
   email     String   @unique
+  // Login alternativo ao e-mail (ex.: matheus.souza), gerado no cadastro pelo admin
+  username  String?  @unique
+  // Senha provisória: obriga a troca no primeiro acesso
+  mustChangePassword Boolean @default(false)
   password  String
   role      String   @default("INVESTOR") // ADMIN, INVESTOR
   personType String  @default("PF") // PF, PJ
@@ -108,6 +112,9 @@ model FundingProject {
   name            String
   description     String?
   productCategory String
+  // Classificação fiscal (NCM, ex.: 8413.70.10) e país de origem do produto
+  ncm             String?
+  originCountry   String?
   maxCycles       Int      @default(1)
   profitSplitPct  Float    @default(0.50)
   payoutRule      String   @default("AT_SETTLEMENT")
@@ -118,11 +125,14 @@ model FundingProject {
   ownerApproved   Boolean  @default(false)
   riskLevel       String   @default("MEDIO")
   ownerRating     String   @default("C")
+  // Parte da Aptrade sobre o lucro líquido de cada ciclo (fração: 0.10 = 10%)
+  aptradeSharePct Float    @default(0)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
 
   operations FundingOperation[]
+  products   ProjectProduct[]
   documents  Document[]
   simulations Simulation[]
   timelineEvents ProjectTimelineEvent[]
@@ -222,6 +232,8 @@ model OperationCycle {
   totalCost     Float    @default(0)
   investorShare Float    @default(0)
   companyShare  Float    @default(0)
+  // Parte da Aptrade (o companyShare é a parte do tomador)
+  aptradeShare  Float    @default(0)
   carryover           Float    @default(0)
   status              String   @default("PENDING")
   appliedSalesTaxRate Float?
@@ -248,6 +260,11 @@ model CycleSale {
   customer    Customer? @relation(fields: [customerId], references: [id])
   lotId       String?
   lot         ImportLot? @relation(fields: [lotId], references: [id])
+  productId   String?
+  product     ProjectProduct? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  // Canal: LOJA_FISICA, MARKETPLACE, SITE_REDES, ATACADO
+  channel     String?
+  registeredById String?
   createdAt   DateTime @default(now())
 
   @@map("cycle_sales")
@@ -255,6 +272,8 @@ model CycleSale {
 
 model SystemConfig {
   id            String   @id @default(cuid())
+  // Modelo de contrato editável (Configurações → Contrato), com variáveis {{...}}
+  contractTemplate String?
   // Fiscal / tributario
   iiRate        Float    @default(0.18)
   pisRate       Float    @default(0.021)
@@ -264,7 +283,10 @@ model SystemConfig {
   opExRate      Float    @default(0.15)
   siscomexFixed Float    @default(154.23)
   // Regulatorio (CVM)
+  // 0 = sem limite anual por investidor
   cvmLimit      Float    @default(20000)
+  // % padrão da Aptrade sobre o lucro (pré-preenche novos projetos/simulações)
+  aptradeSharePct Float  @default(0.1)
   // Empresa / identidade
   companyName   String   @default("APTRADE Importação S.A.")
   companyCnpj   String?
@@ -627,4 +649,22 @@ model MarketTrendSnapshot {
 
   @@index([mlCategoryId, fetchedAt])
   @@map("market_trend_snapshots")
+}
+
+// Produtos (modelos/variações) importados num projeto — base do estoque e das vendas por produto
+model ProjectProduct {
+  id               String   @id @default(cuid())
+  projectId        String
+  project          FundingProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name             String
+  sku              String?
+  quantityImported Int      @default(0)
+  unitCost         Float?
+  suggestedPrice   Float?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  sales CycleSale[]
+
+  @@map("project_products")
 }

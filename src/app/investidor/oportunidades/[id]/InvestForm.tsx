@@ -26,6 +26,7 @@ export function InvestForm({
   const router = useRouter();
   const [amount, setAmount] = useState("");
   const [accepted, setAccepted] = useState(false);
+  const [autoReinvest, setAutoReinvest] = useState(false);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [pix, setPix] = useState<{ copiaCola: string; qrCodeDataUrl: string } | null>(null);
@@ -45,7 +46,7 @@ export function InvestForm({
     if (!accepted || numericAmount <= 0) return;
 
     setLoading(true);
-    let result = await createInvestment({ operationId, amount: numericAmount });
+    let result = await createInvestment({ operationId, amount: numericAmount, autoReinvest });
 
     // Trata aviso de suitability bloqueante (CVM 88)
     if (result?.data && "requiresRiskWarning" in result.data && result.data.requiresRiskWarning) {
@@ -58,6 +59,7 @@ export function InvestForm({
         operationId,
         amount: numericAmount,
         acceptRiskWarning: true,
+        autoReinvest,
       });
     }
 
@@ -92,6 +94,34 @@ export function InvestForm({
         <p className="text-sm font-bold text-amber-400">Cadastro Pendente</p>
         <p className="text-xs text-slate-400 mt-1">
           Seu cadastro precisa ser aprovado (KYC) antes de realizar aportes.
+        </p>
+      </div>
+    );
+  }
+
+  // Nenhum valor válido possível: explica o motivo em vez de mostrar um formulário impossível
+  if (!success && maxAmount < minInvestment) {
+    const limitedByCvm = availableLimit !== Infinity && availableLimit < minInvestment;
+    return (
+      <div className="bg-amber-500/5 border border-amber-500/20 rounded-2xl p-5 text-center">
+        <AlertTriangle size={24} className="text-amber-400 mx-auto mb-3" />
+        <p className="text-sm font-bold text-amber-400">
+          {limitedByCvm ? "Limite anual de investimento atingido" : "Captação praticamente completa"}
+        </p>
+        <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+          {limitedByCvm ? (
+            <>
+              Pela regra da CVM, investidores não qualificados podem aportar até um limite por ano.
+              Seu limite disponível é de {formatBRL(Math.max(0, availableLimit))}, abaixo do aporte mínimo
+              desta operação ({formatBRL(minInvestment)}). Se você é investidor qualificado, fale com a Aptrade
+              para atualizar seu cadastro.
+            </>
+          ) : (
+            <>
+              Restam {formatBRL(Math.max(0, remainingCapacity))} para completar a captação, abaixo do aporte
+              mínimo de {formatBRL(minInvestment)}.
+            </>
+          )}
         </p>
       </div>
     );
@@ -176,6 +206,30 @@ export function InvestForm({
           <AlertTriangle size={12} /> Valor excede o limite disponível.
         </p>
       )}
+
+      {/* Reinvestir ou encerrar: decidido já no aporte (pode mudar depois no portfólio) */}
+      <fieldset className="space-y-2">
+        <legend className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Ao fim de cada ciclo de vendas</legend>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {([
+            [false, "Receber o rendimento", "O lucro fica disponível para saque via PIX."],
+            [true, "Reinvestir", "O lucro volta para a operação e aumenta o seu capital."],
+          ] as const).map(([v, t, d]) => (
+            <button
+              key={String(v)}
+              type="button"
+              onClick={() => setAutoReinvest(v)}
+              className={`rounded-xl border p-3 text-left transition-colors cursor-pointer ${
+                autoReinvest === v ? "border-[#F5C400]/50 bg-[#F5C400]/10" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.04]"
+              }`}
+            >
+              <p className="text-sm font-semibold text-white">{t}</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">{d}</p>
+            </button>
+          ))}
+        </div>
+        <p className="text-[11px] text-slate-500">Você pode mudar essa escolha depois, no seu portfólio.</p>
+      </fieldset>
 
       <label className="flex items-start gap-3 cursor-pointer select-none group">
         <input

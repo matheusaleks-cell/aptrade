@@ -3,8 +3,9 @@ import { formatBRL } from "@/lib/calculations";
 import { StatCard } from "@/components/StatCard";
 import { AdminCharts } from "./AdminCharts";
 import { RevenueBarChart } from "@/components/RevenueBarChart";
-import { Users, FolderOpen, Ship, DollarSign, TrendingUp, Wallet, Banknote, Calculator, ArrowRight } from "lucide-react";
+import { Users, FolderOpen, FolderPlus, Ship, DollarSign, TrendingUp, Wallet, Banknote, Calculator, ArrowRight } from "lucide-react";
 import Link from "next/link";
+import { statusLabel } from "@/components/StatusBadge";
 
 export default async function AdminDashboard() {
   const [statsResult, recentProjectsResult, pendingInv, allWithdrawals] = await Promise.all([
@@ -44,14 +45,23 @@ export default async function AdminDashboard() {
           <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
           <p className="text-sm text-gray-500 mt-1">Visão geral da plataforma</p>
         </div>
-        <Link
-          href="/admin/simulador"
-          className="flex items-center gap-2 px-5 py-3 bg-emerald-600 text-white rounded-xl text-sm font-semibold hover:bg-emerald-700 transition-colors shadow-sm"
-        >
-          <Calculator size={16} />
-          Calcular Simulação
-          <ArrowRight size={14} />
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/projetos/novo"
+            className="flex items-center gap-2 px-5 py-3 bg-white border border-gray-200 text-gray-800 rounded-xl text-sm font-semibold hover:bg-gray-50 transition-colors shadow-sm"
+          >
+            <FolderPlus size={16} />
+            Novo projeto
+          </Link>
+          <Link
+            href="/admin/simulador"
+            className="flex items-center gap-2 px-5 py-3 bg-emerald-600 text-white rounded-xl text-sm font-semibold hover:bg-emerald-700 transition-colors shadow-sm"
+          >
+            <Calculator size={16} />
+            Calcular Simulação
+            <ArrowRight size={14} />
+          </Link>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -157,7 +167,7 @@ export default async function AdminDashboard() {
                             : "bg-gray-100 text-gray-500"
                         }`}
                       >
-                        {op.status}
+                        {statusLabel(op.status)}
                       </span>
                     </td>
                     <td className="py-2 px-3 text-right">{formatBRL(op.totalAmount)}</td>

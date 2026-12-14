@@ -246,9 +246,13 @@ function ProductCard({ product, rank }: { product: Product; rank?: number }) {
           </div>
 
           <div className="mt-2.5 flex items-center justify-between text-[9px] text-gray-500">
-            <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100 flex items-center gap-1">
-              📈 +{product.soldQuantity ?? 120} vendas
-            </span>
+            {product.soldQuantity != null ? (
+              <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100 flex items-center gap-1">
+                📈 +{product.soldQuantity} vendas
+              </span>
+            ) : (
+              <span className="text-gray-400">Vendas não informadas</span>
+            )}
             <span className="truncate max-w-[85px] font-medium text-gray-400" title={product.sellerName}>
               {product.sellerName || "Loja Oficial"}
             </span>
@@ -267,7 +271,8 @@ function CategoryStatsSummary({ trends }: { trends: TrendKeyword[] }) {
   if (allProducts.length === 0) return null;
 
   const avgPrice = allProducts.reduce((acc, p) => acc + p.price, 0) / allProducts.length;
-  const totalSales = allProducts.reduce((acc, p) => acc + (p.soldQuantity ?? 0), 0);
+  const withSales = allProducts.filter((p) => p.soldQuantity != null);
+  const totalSales = withSales.reduce((acc, p) => acc + (p.soldQuantity ?? 0), 0);
   const freeShippingCount = allProducts.filter((p) => p.freeShipping).length;
   const freeShippingPct = Math.round((freeShippingCount / allProducts.length) * 100);
 
@@ -279,15 +284,15 @@ function CategoryStatsSummary({ trends }: { trends: TrendKeyword[] }) {
       </div>
       <div>
         <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider block">Vendas Totais</span>
-        <span className="text-xs font-black text-emerald-600">+{totalSales} un.</span>
+        <span className="text-xs font-black text-emerald-600">{withSales.length ? `+${totalSales} un.` : "—"}</span>
       </div>
       <div>
         <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider block">Frete Grátis</span>
         <span className="text-xs font-black text-amber-700">{freeShippingPct}%</span>
       </div>
       <div>
-        <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider block">Margem Est.</span>
-        <span className="text-xs font-black text-indigo-600">~42.5% Líquida</span>
+        <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider block">Anúncios</span>
+        <span className="text-xs font-black text-indigo-600">{allProducts.length}</span>
       </div>
     </div>
   );

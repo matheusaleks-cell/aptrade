@@ -35,6 +35,16 @@ export async function getFinancialStats() {
   const totalTaxes = investmentAgg._sum.irAmount ?? 0;
   const totalReinvestment = cyclesAgg._sum.carryover ?? 0;
 
+  // Capital em giro = aportes confirmados em operações que ainda não foram liquidadas
+  const capitalEmGiroAgg = await prisma.investment.aggregate({
+    _sum: { amount: true },
+    where: {
+      status: "CONFIRMED",
+      operation: { status: { in: ["OPEN", "FUNDING", "IN_PROGRESS", "SOLD"] } },
+    },
+  });
+  const capitalEmGiro = capitalEmGiroAgg._sum.amount ?? 0;
+
   // Monthly revenue from current year
   const currentYear = new Date().getFullYear();
   const startOfYear = new Date(currentYear, 0, 1);
@@ -63,6 +73,7 @@ export async function getFinancialStats() {
       totalGrossReturn,
       monthlyRevenue,
       salesOrdersTotal: salesOrders._sum.totalValue ?? 0,
+      capitalEmGiro,
     },
   };
 }
@@ -275,12 +286,14 @@ export async function getFinancialCashFlow() {
   let operacional = 0;
   let lucroInvestidores = 0;
   let lucroEmpresa = 0;
+  let lucroAptrade = 0;
 
   for (const cycle of cycles) {
     totalRevenue += cycle.grossRevenue;
     custoTotal += cycle.totalCost;
     lucroInvestidores += cycle.investorShare;
     lucroEmpresa += cycle.companyShare;
+    lucroAptrade += cycle.aptradeShare ?? 0;
 
     // Impostos e despesas operacionais usando as aliquotas do snapshot histórico ou fallback para as vigentes
     const salesTaxRate = cycle.appliedSalesTaxRate ?? config.salesTaxRate;
@@ -299,6 +312,7 @@ export async function getFinancialCashFlow() {
       operacional,
       lucroInvestidores,
       lucroEmpresa,
+      lucroAptrade,
       lucroLiquido: totalRevenue - custoTotal - impostos - operacional,
     },
   };
